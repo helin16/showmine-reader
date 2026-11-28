@@ -1277,6 +1277,6 @@
 
 /* Block style (SMN-97): text colour. Text and headings take it; buttons and plain links keep their own colours. */
 .site .site-has-color,
-.site .site-has-color :is(h1, h2, h3, h4, p, li, span, figcaption, label, div):not(.site-button) {
+.site .site-has-color :is(h1, h2, h3, h4, h5, h6, p, li, span, strong, em, small, blockquote, td, th, figcaption, label, div):not(.site-button) {
   color: var(--block-text);
 }

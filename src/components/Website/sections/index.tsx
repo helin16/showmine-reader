@@ -473,7 +473,9 @@ export const getBlockStyle = (
     const value = intIn(raw[key], min, max);
     if (value !== undefined) style[property] = `${value}px`;
   };
-  if (HEX.test(`${raw.background}`)) style.background = raw.background;
+  // backgroundColor, not the shorthand, which would wipe a hero's picture. A row has its own background.
+  if (section.type !== 'row' && HEX.test(`${raw.background}`))
+    style.backgroundColor = raw.background;
   if (['left', 'center', 'right'].includes(`${raw.align}`))
     style.textAlign = raw.align;
   px('padding', 'padding', 0, 64);
@@ -514,14 +516,19 @@ export const Space = ({ section }: iSection) => {
 
 // Every block gets its style on its outermost element, with no wrapper element, so selectors such as
 // `.site-page > section` and `.site-flex-item > *` keep matching. An inline style already there is kept.
-const withStyle = (Block: (props: iSection) => any) => (props: iSection) => {
-  const element = Block(props);
-  const { className, style } = getBlockStyle(props.section);
-  if (!isValidElement<any>(element) || (!className && !style)) return element;
-  return cloneElement(element, {
-    className: [element.props.className, className].filter(Boolean).join(' '),
-    style: { ...element.props.style, ...style }
-  });
+const withStyle = (Block: (props: iSection) => any) => {
+  // Never call SECTIONS[type] as a plain function: a block's hooks live in this component.
+  const Styled = (props: iSection) => {
+    const element = Block(props);
+    const { className, style } = getBlockStyle(props.section);
+    if (!isValidElement<any>(element) || (!className && !style)) return element;
+    return cloneElement(element, {
+      className: [element.props.className, className].filter(Boolean).join(' '),
+      style: { ...element.props.style, ...style }
+    });
+  };
+  Styled.displayName = `Styled(${Block.name || 'Block'})`;
+  return Styled;
 };
 
 const BLOCKS: { [type: string]: (props: iSection) => any } = {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import Site from '@/components/Website/Site';
@@ -40,7 +41,7 @@ describe('block style', () => {
       '.site-page > section'
     ) as HTMLElement;
     expect(el.className).toBe('site-text site-has-color');
-    expect(el.style.background).toBe('rgb(17, 34, 51)');
+    expect(el.style.backgroundColor).toBe('rgb(17, 34, 51)');
     expect(el.style.getPropertyValue('--block-text')).toBe('#aabbcc');
     expect(el.style.textAlign).toBe('center');
     expect(el.style.padding).toBe('10px');
@@ -136,6 +137,41 @@ describe('block style', () => {
   });
 });
 
+describe('review fixes', () => {
+  test('hero keeps its picture with a style background', () => {
+    const el = show([
+      {
+        id: 'h',
+        type: 'hero',
+        imageUrl: 'https://x/y.png',
+        style: { background: '#112233' }
+      }
+    ]).querySelector('.site-hero') as HTMLElement;
+    expect(el.style.backgroundImage).toContain('y.png');
+    expect(el.style.backgroundColor).toBe('rgb(17, 34, 51)');
+  });
+
+  test('a row ignores style.background', () => {
+    const row = show([
+      {
+        id: 'r',
+        type: 'row',
+        blocks: [],
+        style: { background: '#112233', padding: 2 }
+      }
+    ]).querySelector('.site-flex') as HTMLElement;
+    expect(row.style.backgroundColor).toBe('');
+    expect(row.style.padding).toBe('2px');
+  });
+
+  test('the text colour rule covers the pricing price', () => {
+    const css = readFileSync('public/website.css', 'utf8');
+    const rule = css.slice(css.indexOf('.site .site-has-color'));
+    expect(rule).toMatch(/:is\([^)]*\bstrong\b[^)]*\):not\(\.site-button\)/);
+    expect(rule).toContain('var(--block-text)');
+  });
+});
+
 describe('space block', () => {
   const space = (extra: Partial<iWebsiteSection>) =>
     show([{ id: 's', type: 'space', ...extra }]).querySelector(
@@ -165,7 +201,7 @@ describe('space block', () => {
     const el = space({ style: { background: '#000000' } });
     expect(el.className).toBe('site-space');
     expect(el.style.height).toBe('24px');
-    expect(el.style.background).toBe('rgb(0, 0, 0)');
+    expect(el.style.backgroundColor).toBe('rgb(0, 0, 0)');
     const row = show([
       {
         id: 'r',
