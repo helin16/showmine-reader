@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useState } from 'react';
 import iItem from '@/types/iItem';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 import WebsiteService from '@/serivices/WebsiteService';
@@ -453,7 +453,78 @@ export const Row = (props: iSection) => {
   );
 };
 
-export const SECTIONS: { [type: string]: (props: iSection) => any } = {
+// Block style (SMN-97): the same values the API checks, re-checked here. Bad or absent values are left out.
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const intIn = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= min &&
+  value <= max
+    ? value
+    : undefined;
+
+export const getBlockStyle = (
+  section: iWebsiteSection
+): { className?: string; style?: { [property: string]: string } } => {
+  const raw = section.style;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const style: { [property: string]: string } = {};
+  const px = (key: string, property: string, min: number, max: number) => {
+    const value = intIn(raw[key], min, max);
+    if (value !== undefined) style[property] = `${value}px`;
+  };
+  if (HEX.test(`${raw.background}`)) style.background = raw.background;
+  if (['left', 'center', 'right'].includes(`${raw.align}`))
+    style.textAlign = raw.align;
+  px('padding', 'padding', 0, 64);
+  px('cornerRadius', 'borderRadius', 0, 24);
+  px('spaceAbove', 'marginTop', 0, 96);
+  px('spaceBelow', 'marginBottom', 0, 96);
+  if (intIn(raw.maxWidth, 320, 1200) !== undefined) {
+    style.maxWidth = `${raw.maxWidth}px`;
+    style.marginInline = 'auto';
+  }
+  let className: string | undefined;
+  if (HEX.test(`${raw.textColor}`)) {
+    className = 'site-has-color';
+    style['--block-text'] = raw.textColor;
+  }
+  return {
+    className,
+    style: Object.keys(style).length > 0 ? style : undefined
+  };
+};
+
+// SMN-98: an empty block of a set height.
+export const Space = ({ section }: iSection) => {
+  const height =
+    section.size === 'custom'
+      ? (intIn(section.height, 1, 400) ?? 24)
+      : ({ small: 24, medium: 48, large: 96 } as { [size: string]: number })[
+          `${section.size}`
+        ] || 24;
+  return (
+    <div
+      className={'site-space'}
+      style={{ height: `${height}px` }}
+      aria-hidden={'true'}
+    />
+  );
+};
+
+// Every block gets its style on its outermost element, with no wrapper element, so selectors such as
+// `.site-page > section` and `.site-flex-item > *` keep matching. An inline style already there is kept.
+const withStyle = (Block: (props: iSection) => any) => (props: iSection) => {
+  const element = Block(props);
+  const { className, style } = getBlockStyle(props.section);
+  if (!isValidElement<any>(element) || (!className && !style)) return element;
+  return cloneElement(element, {
+    className: [element.props.className, className].filter(Boolean).join(' '),
+    style: { ...element.props.style, ...style }
+  });
+};
+
+const BLOCKS: { [type: string]: (props: iSection) => any } = {
   hero: Hero,
   split: Split,
   cards: Cards,
@@ -467,5 +538,11 @@ export const SECTIONS: { [type: string]: (props: iSection) => any } = {
   articles: Articles,
   row: Row,
   buttons: ButtonsBlock,
-  tile: Tile
+  tile: Tile,
+  space: Space
 };
+
+export const SECTIONS: { [type: string]: (props: iSection) => any } =
+  Object.fromEntries(
+    Object.entries(BLOCKS).map(([type, Block]) => [type, withStyle(Block)])
+  );
