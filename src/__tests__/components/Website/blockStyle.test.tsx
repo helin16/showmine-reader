@@ -50,6 +50,7 @@ describe('block style', () => {
     expect(el.style.marginBottom).toBe('6px');
     expect(el.style.maxWidth).toBe('600px');
     expect(el.style.marginInline).toBe('auto');
+    expect(el.style.boxSizing).toBe('border-box');
   });
 
   test('bad values are dropped', () => {
@@ -169,6 +170,17 @@ describe('review fixes', () => {
     const rule = css.slice(css.indexOf('.site .site-has-color'));
     expect(rule).toMatch(/:is\([^)]*\bstrong\b[^)]*\):not\(\.site-button\)/);
     expect(rule).toContain('var(--block-text)');
+  });
+
+  test('the text of a tile fills it, so its alignment shows', () => {
+    const css = readFileSync('public/website.css', 'utf8');
+    expect(css).toMatch(/\.site-tile-body \{\s*flex: 1;/);
+  });
+
+  test('links take the text colour too, buttons do not', () => {
+    const css = readFileSync('public/website.css', 'utf8');
+    const rule = css.slice(css.indexOf('.site .site-has-color'));
+    expect(rule).toMatch(/:is\([^)]*\ba\)[^{]*:not\(\.site-button\)/);
   });
 });
 

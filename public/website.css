@@ -1220,6 +1220,11 @@
 }
 
 /* Tile: a white card, the icon on the left. */
+/* The text fills the tile beside the icon, so a block style's text alignment shows (SMN-97). */
+.site-tile-body {
+  flex: 1;
+  min-width: 0;
+}
 .site-tile {
   display: flex;
   align-items: center;
@@ -1275,8 +1280,9 @@
   }
 }
 
-/* Block style (SMN-97): text colour. Text and headings take it; buttons and plain links keep their own colours. */
+/* Block style (SMN-97): text colour. Text, headings and links take it (a link in the theme colour could vanish on a
+   block background of that colour; links stay underlined); buttons keep their own colours. */
 .site .site-has-color,
-.site .site-has-color :is(h1, h2, h3, h4, h5, h6, p, li, span, strong, em, small, blockquote, td, th, figcaption, label, div):not(.site-button) {
+.site .site-has-color :is(h1, h2, h3, h4, h5, h6, p, li, span, strong, em, small, blockquote, td, th, figcaption, label, div, a):not(.site-button) {
   color: var(--block-text);
 }

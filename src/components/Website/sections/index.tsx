@@ -485,6 +485,8 @@ export const getBlockStyle = (
   if (intIn(raw.maxWidth, 320, 1200) !== undefined) {
     style.maxWidth = `${raw.maxWidth}px`;
     style.marginInline = 'auto';
+    // The width includes the padding, so 600 means 600 wide.
+    style.boxSizing = 'border-box';
   }
   let className: string | undefined;
   if (HEX.test(`${raw.textColor}`)) {
