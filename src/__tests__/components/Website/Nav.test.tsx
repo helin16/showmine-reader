@@ -152,6 +152,9 @@ describe('Website menu with a layout', () => {
     const name = screen.getByRole('link', { name: 'Shop' });
     expect(name).toHaveClass('site-name');
     expect(name).not.toHaveTextContent('Shop');
+    // SMN-100: the logo carries the name, not the link.
+    expect(name).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('img', { name: 'Shop' })).toBeInTheDocument();
   });
 
   test('with no logo shown, the name is shown anyway', () => {

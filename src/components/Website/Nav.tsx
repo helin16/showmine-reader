@@ -33,9 +33,14 @@ const Nav = ({ website, currentSlug, preview }: iNav) => {
       <a
         className={'site-name'}
         href={WebsiteService.getPageHref(website, 0, preview)}
-        aria-label={showsName ? undefined : website.company.name}
       >
-        {showsLogo ? <img src={website.company.logoUrl} alt={''} /> : null}
+        {/* Named by the logo when the name is hidden; beside the name, the logo would only repeat it. */}
+        {showsLogo ? (
+          <img
+            src={website.company.logoUrl}
+            alt={showsName ? '' : website.company.name}
+          />
+        ) : null}
         {showsName ? <span>{website.company.name}</span> : null}
       </a>
       <button

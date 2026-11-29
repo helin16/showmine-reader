@@ -45,18 +45,17 @@ const WebsitePage = ({
     page.seo?.title ||
     (page.slug === website.pages[0]?.slug ? website.seo?.title : '') ||
     page.title;
+  // After "|": the site's name (SMN-100), else the company's.
+  const siteName = website.seo?.siteName || website.company.name;
   return (
     <>
       <Header
-        title={
-          title === website.company.name
-            ? title
-            : `${title} | ${website.company.name}`
-        }
+        title={title === siteName ? title : `${title} | ${siteName}`}
         description={page.seo?.description || website.seo?.description || ''}
         image={
           page.seo?.imageUrl || website.seo?.imageUrl || website.company.logoUrl
         }
+        icon={website.seo?.faviconUrl}
       />
       {preview || website.isPreview ? (
         <Head>

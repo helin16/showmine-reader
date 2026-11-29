@@ -22,9 +22,10 @@ vi.mock('@/serivices/ItemService', () => ({
   }
 }));
 vi.mock('@/components/Header', () => ({
-  default: ({ title, description, image }: any) => (
+  default: ({ title, description, image, icon }: any) => (
     <div>
       meta:{title}|{description}|{image}
+      {icon ? `|icon:${icon}` : ''}
     </div>
   )
 }));
@@ -318,6 +319,31 @@ describe('website page', () => {
       render(<WebsitePage {...bare.props} />);
       expect(
         screen.getByText('meta:Home | Shop||logo.png')
+      ).toBeInTheDocument();
+    });
+
+    // SMN-100: the site's name after "|", alone on a page titled with it; the site's icon.
+    test('uses the site name and icon when set', async () => {
+      vi.mocked(WebsiteService.getPublicWebsite).mockResolvedValue(
+        website({
+          seo: {
+            title: 'Bakery - Fresh Daily',
+            siteName: 'Bakery - Fresh Daily',
+            faviconUrl: 'icon.png'
+          }
+        })
+      );
+      const home = await run('shop');
+      render(<WebsitePage {...home.props} />);
+      expect(
+        screen.getByText('meta:Bakery - Fresh Daily||logo.png|icon:icon.png')
+      ).toBeInTheDocument();
+      const news = await run('shop', ['news']);
+      render(<WebsitePage {...news.props} />);
+      expect(
+        screen.getByText(
+          'meta:Latest | Bakery - Fresh Daily|Page words|page.png|icon:icon.png'
+        )
       ).toBeInTheDocument();
     });
 

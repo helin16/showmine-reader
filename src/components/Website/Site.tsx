@@ -103,12 +103,30 @@ export const groupSideBySide = (
   return groups;
 };
 
+// The site's own CSS (SMN-99), as the API allows it: no `<`, so it cannot end the style tag. Set as HTML because React
+// would escape `>` in child selectors.
+export const getCustomCss = (theme: iWebsite['theme'] = {}) =>
+  typeof theme.customCss === 'string' &&
+  theme.customCss.length <= 20000 &&
+  !theme.customCss.includes('<') &&
+  theme.customCss.trim()
+    ? theme.customCss
+    : undefined;
+
 const Site = ({ website, page, preview, articles }: iSite) => {
+  const customCss = getCustomCss(website.theme);
   return (
     <div
       className={getSiteClass(website.theme)}
       style={getThemeStyle(website.theme)}
     >
+      {/* In the body, so it comes after /website.css and wins at the same specificity. */}
+      {customCss ? (
+        <style
+          data-site-css={''}
+          dangerouslySetInnerHTML={{ __html: customCss }}
+        />
+      ) : null}
       {preview || website.isPreview ? (
         <p className={'site-preview-note'}>Preview 预览</p>
       ) : null}

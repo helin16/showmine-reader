@@ -463,6 +463,8 @@ const intIn = (value: unknown, min: number, max: number) =>
     ? value
     : undefined;
 
+const CLASS_NAMES = /^[A-Za-z_-][A-Za-z0-9_-]*( [A-Za-z_-][A-Za-z0-9_-]*)*$/;
+
 export const getBlockStyle = (
   section: iWebsiteSection
 ): { className?: string; style?: { [property: string]: string } } => {
@@ -488,13 +490,20 @@ export const getBlockStyle = (
     // The width includes the padding, so 600 means 600 wide.
     style.boxSizing = 'border-box';
   }
-  let className: string | undefined;
+  const classes: string[] = [];
   if (HEX.test(`${raw.textColor}`)) {
-    className = 'site-has-color';
+    classes.push('site-has-color');
     style['--block-text'] = raw.textColor;
   }
+  // The site's own class names, for its custom CSS (SMN-99).
+  if (
+    typeof raw.className === 'string' &&
+    raw.className.length <= 100 &&
+    CLASS_NAMES.test(raw.className)
+  )
+    classes.push(raw.className);
   return {
-    className,
+    className: classes.length > 0 ? classes.join(' ') : undefined,
     style: Object.keys(style).length > 0 ? style : undefined
   };
 };

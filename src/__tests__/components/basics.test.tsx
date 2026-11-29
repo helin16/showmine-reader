@@ -37,6 +37,19 @@ describe('Header', () => {
     expect(description()).toBe('');
   });
 
+  // SMN-100: a website's own icon, else ShowMine's.
+  test('uses the given icon', () => {
+    const icons = () =>
+      Array.from(document.head.querySelectorAll('link[rel="icon"]')).map(l =>
+        l.getAttribute('href')
+      );
+    const { unmount } = render(<Header icon={'https://cdn.test/i.png'} />);
+    expect(icons()).toStrictEqual(['https://cdn.test/i.png']);
+    unmount();
+    render(<Header />);
+    expect(icons()).toStrictEqual(['/favicon.ico']);
+  });
+
   describe('share card', () => {
     const meta = (key: string) =>
       document.head
@@ -67,13 +80,13 @@ describe('Header', () => {
       expect(meta('og:url')).toBeUndefined();
     });
 
-    test.each([
-      ['http://c.example/a.png'],
-      ['//c.example/a.png']
-    ])('makes %s https', image => {
-      render(<Header image={image} />);
-      expect(meta('og:image')).toBe('https://c.example/a.png');
-    });
+    test.each([['http://c.example/a.png'], ['//c.example/a.png']])(
+      'makes %s https',
+      image => {
+        render(<Header image={image} />);
+        expect(meta('og:image')).toBe('https://c.example/a.png');
+      }
+    );
   });
 
   test('falls back to SHM without an app name', () => {

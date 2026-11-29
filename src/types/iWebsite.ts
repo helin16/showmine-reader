@@ -4,6 +4,10 @@ export type iWebsiteSeo = {
   description?: string;
   imageAssetId?: string | null;
   imageUrl?: string;
+  // The site's only (SMN-100): the name after "|" in titles, and the icon.
+  siteName?: string;
+  faviconAssetId?: string | null;
+  faviconUrl?: string;
 };
 
 export type iWebsiteSection = {
@@ -68,6 +72,8 @@ export type iWebsite = {
     contentWidth?: number;
     // plain (absent) or airy (SMN-93).
     style?: string;
+    // The site's own CSS (SMN-99).
+    customCss?: string;
   };
   // Absent or null: the site shows as before the layout.
   layout?: iWebsiteLayout | null;

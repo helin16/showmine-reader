@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import Site from '@/components/Website/Site';
+import Site, { getCustomCss } from '@/components/Website/Site';
 import { getBlockStyle } from '@/components/Website/sections';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 
@@ -225,5 +225,77 @@ describe('space block', () => {
       (row.querySelector('.site-flex-item > .site-space') as HTMLElement).style
         .height
     ).toBe('96px');
+  });
+});
+
+// SMN-99: the site's class names on the block, and its custom CSS after /website.css.
+describe('class names and custom CSS', () => {
+  test('class names go on the block itself, after its own classes', () => {
+    const el = show([
+      text('a', { style: { className: 'promo _dark-1', textColor: '#000000' } })
+    ]).querySelector('.site-page > section') as HTMLElement;
+    expect(el.className).toBe('site-text site-has-color promo _dark-1');
+  });
+
+  test.each([
+    ['1st'],
+    ['a  b'],
+    [' a'],
+    ['a.b'],
+    ['a" onclick="x'],
+    ['x'.repeat(101)],
+    [['a']]
+  ])('class names %p are left out', className => {
+    expect(
+      getBlockStyle({ id: 'a', type: 'text', style: { className } })
+    ).toEqual({ className: undefined, style: undefined });
+  });
+
+  test('a class name alone is kept', () => {
+    expect(
+      getBlockStyle({
+        id: 'a',
+        type: 'text',
+        style: { className: 'x'.repeat(100) }
+      })
+    ).toEqual({ className: 'x'.repeat(100), style: undefined });
+  });
+
+  const site = (customCss: unknown) => {
+    const website = {
+      version: 1,
+      slug: 'shop',
+      companyId: 'c',
+      company: { name: 'Shop' },
+      theme: { customCss },
+      pages: [{ slug: 'home', title: 'Home', sections: [] }]
+    } as unknown as iWebsite;
+    return render(
+      <Site website={website} page={website.pages[0]} articles={{}} />
+    ).container;
+  };
+
+  test('custom CSS is one style tag, as written, child selectors kept', () => {
+    const css =
+      '.promo > p { color: red } a[href^="https"]::after { content: "&" }';
+    const tags = site(css).querySelectorAll('style');
+    expect(tags).toHaveLength(1);
+    expect(tags[0].textContent).toBe(css);
+  });
+
+  test.each([
+    [undefined],
+    [''],
+    ['  \n'],
+    ['p{}</style><script>x</script>'],
+    ['x'.repeat(20001)],
+    [12]
+  ])('no style tag for %p', customCss => {
+    expect(site(customCss).querySelector('style')).toBeNull();
+  });
+
+  test('20000 characters is the most', () => {
+    expect(getCustomCss({ customCss: 'p'.repeat(20000) })).toHaveLength(20000);
+    expect(getCustomCss()).toBeUndefined();
   });
 });
