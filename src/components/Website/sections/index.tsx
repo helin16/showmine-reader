@@ -529,6 +529,8 @@ export const Space = ({ section }: iSection) => {
 // a custom size is a variable the same rule reads. The page's h1 is the hero's, so this is an h2.
 const HEADING_SIZES = ['small', 'medium', 'large'];
 export const Heading = ({ section }: iSection) => {
+  // No empty heading for screen readers (review): a block saved without a title shows nothing.
+  if (!`${section.title ?? ''}`.trim()) return null;
   const fontSize =
     section.size === 'custom' ? intIn(section.fontSize, 12, 96) : undefined;
   const size =

@@ -43,6 +43,19 @@ describe('Header block', () => {
     expect(el.getAttribute('style')).toBeNull();
   });
 
+  test.each([[undefined], [''], ['   ']])(
+    'a title of %p shows nothing',
+    title => {
+      expect(block(show([heading({ title })]))).toBeNull();
+    }
+  );
+
+  test('a long word breaks', () => {
+    expect(readFileSync('public/website.css', 'utf8')).toMatch(
+      /h2\.site-heading-title \{\s*margin: 0;[^}]*overflow-wrap: anywhere/
+    );
+  });
+
   test('no line, no paragraph', () => {
     expect(block(show([heading()])).querySelector('p')).toBeNull();
   });

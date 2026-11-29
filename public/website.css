@@ -1295,6 +1295,8 @@
 }
 .site .site-heading > h2.site-heading-title {
   margin: 0;
+  /* A long word at a large size breaks instead of widening a phone's page (review). */
+  overflow-wrap: anywhere;
   font-size: var(--heading-size, 32px);
   line-height: 1.22;
 }
