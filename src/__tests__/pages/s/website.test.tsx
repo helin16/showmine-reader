@@ -347,6 +347,17 @@ describe('website page', () => {
       ).toBeInTheDocument();
     });
 
+    test('a blank site name falls back to the company name', async () => {
+      vi.mocked(WebsiteService.getPublicWebsite).mockResolvedValue(
+        website({ seo: { siteName: '   ' } })
+      );
+      const { props } = await run('shop');
+      render(<WebsitePage {...props} />);
+      expect(
+        screen.getByText('meta:Home | Shop||logo.png')
+      ).toBeInTheDocument();
+    });
+
     test('a preview carries noindex and keeps the token in its links', async () => {
       const { props } = await run('shop', undefined, { preview: 'abc' });
       render(<WebsitePage {...props} />);

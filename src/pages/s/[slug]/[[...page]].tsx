@@ -46,7 +46,7 @@ const WebsitePage = ({
     (page.slug === website.pages[0]?.slug ? website.seo?.title : '') ||
     page.title;
   // After "|": the site's name (SMN-100), else the company's.
-  const siteName = website.seo?.siteName || website.company.name;
+  const siteName = website.seo?.siteName?.trim() || website.company.name;
   return (
     <>
       <Header
