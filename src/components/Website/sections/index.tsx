@@ -525,6 +525,40 @@ export const Space = ({ section }: iSection) => {
   );
 };
 
+// SMN-101: a title and an optional line under it. Sizes are classes in /website.css (large follows the page width);
+// a custom size is a variable the same rule reads. The page's h1 is the hero's, so this is an h2.
+const HEADING_SIZES = ['small', 'medium', 'large'];
+export const Heading = ({ section }: iSection) => {
+  const fontSize =
+    section.size === 'custom' ? intIn(section.fontSize, 12, 96) : undefined;
+  const size =
+    fontSize !== undefined
+      ? 'custom'
+      : HEADING_SIZES.includes(`${section.size}`)
+        ? section.size
+        : 'medium';
+  return (
+    <section
+      // Centred (unless the style aligns it left or right), the line is kept to a readable width in the middle.
+      className={`site-heading site-heading-${size}${
+        ['left', 'right'].includes(`${section.style?.align}`)
+          ? ''
+          : ' site-heading-centred'
+      }`}
+      style={
+        fontSize !== undefined
+          ? ({ '--heading-size': `${fontSize}px` } as any)
+          : undefined
+      }
+    >
+      <h2 className={'site-heading-title'}>{section.title}</h2>
+      {section.text ? (
+        <p className={'site-heading-text'}>{section.text}</p>
+      ) : null}
+    </section>
+  );
+};
+
 // Every block gets its style on its outermost element, with no wrapper element, so selectors such as
 // `.site-page > section` and `.site-flex-item > *` keep matching. An inline style already there is kept.
 const withStyle = (Block: (props: iSection) => any) => {
@@ -557,7 +591,8 @@ const BLOCKS: { [type: string]: (props: iSection) => any } = {
   row: Row,
   buttons: ButtonsBlock,
   tile: Tile,
-  space: Space
+  space: Space,
+  heading: Heading
 };
 
 export const SECTIONS: { [type: string]: (props: iSection) => any } =

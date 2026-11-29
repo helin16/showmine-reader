@@ -1286,3 +1286,34 @@
 .site .site-has-color :is(h1, h2, h3, h4, h5, h6, p, li, span, strong, em, small, blockquote, td, th, figcaption, label, div, a):not(.site-button) {
   color: var(--block-text);
 }
+
+/* SMN-101. Header block: a title and an optional line under it, centred. Sizes: small 24, medium 32, large 36 on a
+   narrow page and 45 from 1024 px (as the airy style's big headings), custom from the block's --heading-size. The
+   selector outranks `.site-style-airy .site-page h2`, so the chosen size wins in both styles. */
+.site-heading {
+  text-align: center;
+}
+.site .site-heading > h2.site-heading-title {
+  margin: 0;
+  font-size: var(--heading-size, 32px);
+  line-height: 1.22;
+}
+.site .site-heading-small > h2.site-heading-title {
+  font-size: 24px;
+}
+.site .site-heading-large > h2.site-heading-title {
+  font-size: 36px;
+}
+@container (min-width: 1024px) {
+  .site .site-heading-large > h2.site-heading-title {
+    font-size: 45px;
+  }
+}
+.site .site-heading > .site-heading-text {
+  margin: 8px 0 0;
+}
+.site .site-heading-centred > .site-heading-text {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
