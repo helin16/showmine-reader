@@ -288,6 +288,51 @@ describe('articles as a list', () => {
     ).toStrictEqual(['One', 'Two']);
     expect(root.querySelectorAll('img')).toHaveLength(0);
   });
+  test('an excerpt shows without HTML, falls back to the text, and none shows no paragraph', () => {
+    const { container } = show(
+      [{ id: 'a', type: 'articles', layout: 'list' }],
+      {
+        a: [
+          { id: '1', title: 'One', excerpt: '<p>Hi&nbsp;<b>there</b></p>' },
+          {
+            id: '2',
+            title: 'Two',
+            excerpt: '  ',
+            content: '<p>From the text</p>'
+          },
+          { id: '3', title: 'Three', excerpt: ' ', content: '' }
+        ]
+      }
+    );
+    const items = container.querySelectorAll('.site-articles-posts > li');
+    expect(items[0].querySelector('p')?.textContent).toBe('Hi there');
+    expect(items[1].querySelector('p')?.textContent).toBe('From the text');
+    expect(items[2].querySelector('p')).toBeNull();
+  });
+
+  test('Read More names its post; the title column is one tab stop less', () => {
+    const { container } = show(
+      [{ id: 'a', type: 'articles', layout: 'list' }],
+      {
+        a: posts
+      }
+    );
+    expect(container.querySelector('.site-read-more')).toHaveAttribute(
+      'aria-label',
+      'Read More: One'
+    );
+    const titles = container.querySelector(
+      '.site-articles-titles'
+    ) as HTMLElement;
+    expect(titles).toHaveAttribute('aria-hidden', 'true');
+    expect(titles.querySelector('a')).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('no posts, nothing', () => {
+    const { container } = show([{ id: 'a', type: 'articles', layout: 'list' }]);
+    expect(container.querySelector('.site-articles')).toBeNull();
+  });
+
   test('the CSS puts the titles beside the posts from 1024px', () => {
     const css = readFileSync('public/website.css', 'utf8');
     expect(css).toMatch(

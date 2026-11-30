@@ -354,21 +354,35 @@ export const Articles = ({ section, articles }: iSection) => {
     return (
       <section className={'site-articles list'}>
         <ul className={'site-articles-posts'}>
+          {articles.map(item => {
+            // As shared: the excerpt, or the text's start, without its HTML (review: tags showed as text).
+            const excerpt = ItemService.getShareDescription(item);
+            return (
+              <li key={item.id}>
+                <a href={`/item/${item.id}`} className={'site-articles-title'}>
+                  {item.title}
+                </a>
+                {excerpt ? <p>{excerpt}</p> : null}
+                {/* Named by its post for screen readers (review); the visible words as the original's. */}
+                <a
+                  href={`/item/${item.id}`}
+                  className={'site-read-more'}
+                  aria-label={`Read More: ${item.title}`}
+                >
+                  {'Read More…'}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        {/* The same posts again, so a reader can jump to one; one tab stop each is enough (review). */}
+        <ul className={'site-articles-titles'} aria-hidden={'true'}>
           {articles.map(item => (
             <li key={item.id}>
-              <a href={`/item/${item.id}`} className={'site-articles-title'}>
-                {item.title}
-              </a>
-              {item.excerpt ? <p>{item.excerpt}</p> : null}
-              <a href={`/item/${item.id}`} className={'site-read-more'}>
-                {'Read More…'}
+              <a href={`/item/${item.id}`} tabIndex={-1}>
+                <span>{item.title}</span>
               </a>
             </li>
-          ))}
-        </ul>
-        <ul className={'site-articles-titles'}>
-          {articles.map(item => (
-            <li key={item.id}>{link(item, false)}</li>
           ))}
         </ul>
       </section>

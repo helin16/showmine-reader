@@ -613,6 +613,8 @@
 .site-articles-posts .site-read-more {
   font-size: 0.875rem;
   color: inherit;
+  /* Seen as a link (review): `.site-articles ul a` takes the underline off. */
+  text-decoration: underline;
 }
 .site-articles-titles li {
   margin-bottom: 12px;
@@ -673,6 +675,8 @@
   display: inline-block;
   vertical-align: top;
   margin-right: 12px;
+  /* As tall as the picture, so a wrapped row keeps even gaps (review: the airy footer line height made them uneven). */
+  line-height: 0;
 }
 .site-footer .site-copyright {
   margin: 0;
