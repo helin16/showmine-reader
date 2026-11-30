@@ -1319,3 +1319,12 @@
   margin-inline: auto;
 }
 
+/* SMN-102. A banner showing its whole picture: at least the picture's height at this width (aspect-ratio, set inline
+   from the picture's size), its content in the middle. */
+.site-hero.site-hero-fit {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+}
+

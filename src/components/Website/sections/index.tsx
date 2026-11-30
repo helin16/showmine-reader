@@ -4,6 +4,7 @@ import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 import WebsiteService from '@/serivices/WebsiteService';
 import ItemService from '@/serivices/ItemService';
 import MessageForm from '@/components/Website/MessageForm';
+import { getBlockClass, getBlockRules } from '@/components/Website/blockCss';
 
 type iSection = {
   section: iWebsiteSection;
@@ -41,12 +42,25 @@ export const Buttons = ({ section, website, preview }: iSection) => {
   );
 };
 
+// SMN-102: "show the whole picture" keeps the banner at least as tall as its picture is at that width.
+const getHeroRatio = (section: iWebsiteSection) => {
+  const width = intIn(section.imageWidth, 1, 20000);
+  const height = intIn(section.imageHeight, 1, 20000);
+  return section.fitImage === true && section.imageUrl && width && height
+    ? `${width} / ${height}`
+    : undefined;
+};
 export const Hero = ({ section, website, preview }: iSection) => (
   <section
-    className={`site-hero${section.imageUrl ? ' with-image' : ''}${section.fullWidth === true ? ' site-full' : ''}${section.darkText === true ? ' dark-text' : ''}`}
+    className={`site-hero${section.imageUrl ? ' with-image' : ''}${section.fullWidth === true ? ' site-full' : ''}${section.darkText === true ? ' dark-text' : ''}${getHeroRatio(section) ? ' site-hero-fit' : ''}`}
     style={
       section.imageUrl
-        ? { backgroundImage: `url("${encodeURI(section.imageUrl)}")` }
+        ? {
+            backgroundImage: `url("${encodeURI(section.imageUrl)}")`,
+            ...(getHeroRatio(section)
+              ? { aspectRatio: getHeroRatio(section) }
+              : {})
+          }
         : undefined
     }
   >
@@ -495,6 +509,8 @@ export const getBlockStyle = (
     classes.push('site-has-color');
     style['--block-text'] = raw.textColor;
   }
+  // Its per-device rules (SMN-102) name it by a class from its id.
+  if (getBlockRules(section)) classes.push(getBlockClass(section) as string);
   // The site's own class names, for its custom CSS (SMN-99).
   if (
     typeof raw.className === 'string' &&

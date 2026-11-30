@@ -3,6 +3,7 @@ import { iWebsite, iWebsitePage, iWebsiteSection } from '@/types/iWebsite';
 import Nav from '@/components/Website/Nav';
 import { SECTIONS } from '@/components/Website/sections';
 import Footer from '@/components/Website/Footer';
+import { getBlockCss } from '@/components/Website/blockCss';
 
 type iSite = {
   website: iWebsite;
@@ -115,12 +116,20 @@ export const getCustomCss = (theme: iWebsite['theme'] = {}) =>
 
 const Site = ({ website, page, preview, articles }: iSite) => {
   const customCss = getCustomCss(website.theme);
+  // Style per device (SMN-102), before the site's own CSS so that still has the last word.
+  const blockCss = getBlockCss(getSections(website, page));
   return (
     <div
       className={getSiteClass(website.theme)}
       style={getThemeStyle(website.theme)}
     >
       {/* In the body, so it comes after /website.css and wins at the same specificity. */}
+      {blockCss ? (
+        <style
+          data-block-css={''}
+          dangerouslySetInnerHTML={{ __html: blockCss }}
+        />
+      ) : null}
       {customCss ? (
         <style
           data-site-css={''}
