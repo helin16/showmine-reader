@@ -44,7 +44,7 @@ describe('per-device rules', () => {
       )
     ).toBe(
       [
-        '.site .sb-b1 { width: 50% !important; margin-inline: auto !important; box-sizing: border-box !important; min-width: 0px !important; min-height: 200px !important; max-height: 300px !important }',
+        '.site .sb-b1 { width: 50% !important; margin-inline: auto !important; box-sizing: border-box !important; min-width: 0px !important; min-height: 200px !important; max-height: 300px !important; overflow: hidden !important }',
         '.site .sb-b1 img { max-height: 300px !important; width: auto !important; max-width: 100% !important }'
       ].join('\n')
     );
@@ -98,7 +98,7 @@ describe('per-device rules', () => {
       '@container (min-width: 768px) and (max-width: 1023.98px)'
     ]);
     expect(getBlockRules(block({ hidden: true }))).toContain(
-      '{ .site .sb-b1 { display: none !important } }'
+      '{ .site .sb-b1, .site .site-flex-item:has(> .sb-b1) { display: none !important } }'
     );
   });
 

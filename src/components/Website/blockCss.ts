@@ -70,6 +70,9 @@ const getRules = (
   px('minWidth', 'min-width', 0, 1200);
   px('minHeight', 'min-height', 0, 1200);
   px('maxHeight', 'max-height', 0, 1200);
+  // Content taller than the limit is cut at it instead of running over the next block (review).
+  if (intIn(style.maxHeight, 0, 1200) !== undefined)
+    declarations.push('overflow: hidden');
   const rules: string[] = [];
   const important = (list: string[]) =>
     list.map(declaration => `${declaration} !important`).join('; ');
@@ -121,8 +124,9 @@ export const getBlockRules = (section: iWebsiteSection): string => {
     isObject(style.mobile) ? style.mobile.hidden : undefined,
     onTablet
   );
+  // In a row the block's cell goes too, so the row keeps no empty gap for it (review).
   const hide = (query: string) =>
-    `${query} { ${selector} { display: none !important } }`;
+    `${query} { ${selector}, .site .site-flex-item:has(> .${name}) { display: none !important } }`;
   return [
     ...desktop,
     ...(tablet.length ? [`${TABLET} { ${tablet.join(' ')} }`] : []),
