@@ -314,6 +314,7 @@ describe('articles as a list', () => {
       'src',
       'https://res.test/image/upload/a.png'
     );
+    expect(first.querySelector('img')).toHaveAttribute('loading', 'lazy');
     expect(items[1].querySelector('img')).toBeNull();
     expect(
       container.querySelectorAll('.site-articles-titles img')
@@ -418,6 +419,14 @@ describe('phone layout', () => {
     );
     expect(css()).toMatch(
       /\n\.site-style-airy \.site-plan \{\n  grid-template-columns: auto minmax\(0, 1fr\);/
+    );
+    // Review: long words break; the narrowest pages put the price above; the list cover is not cropped.
+    expect(css()).toMatch(/font-size: 45px;\n  overflow-wrap: anywhere;/);
+    expect(css()).toMatch(
+      /@container \(max-width: 359\.98px\) \{\s*\.site-style-airy \.site-plan \{\s*grid-template-columns: minmax\(0, 1fr\);/
+    );
+    expect(css()).toMatch(
+      /\.site-articles-posts img \{[^}]*aspect-ratio: auto;[^}]*object-fit: initial;/
     );
   });
 });

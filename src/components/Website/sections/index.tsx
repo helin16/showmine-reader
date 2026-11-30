@@ -368,7 +368,11 @@ export const Articles = ({ section, articles }: iSection) => {
                     aria-hidden={'true'}
                   >
                     {/* Full width of the column: the picture as uploaded, not the 300 px thumbnail. */}
-                    <img src={`${item.CoverAsset.url}`} alt={''} />
+                    <img
+                      src={`${item.CoverAsset.url}`}
+                      alt={''}
+                      loading={'lazy'}
+                    />
                   </a>
                 ) : null}
                 <a href={`/item/${item.id}`} className={'site-articles-title'}>

@@ -604,10 +604,13 @@
   margin-bottom: 48px;
 }
 .site-articles-posts img {
-  /* SMN-105: the cover picture above each post, as the original blog. */
+  /* SMN-105: the cover picture above each post, as the original blog, in its own proportions (review: the grid
+     layout's 16:9 crop reached it). */
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: auto;
+  object-fit: initial;
   margin-bottom: 16px;
   border-radius: 4px;
 }
@@ -727,8 +730,10 @@
 }
 .site-style-airy .site-page h1,
 .site-style-airy .site-page h2 {
-  /* 45 px at every width, as the original on a phone too (SMN-105; was 36 below 1024 px). */
+  /* 45 px at every width, as the original on a phone too (SMN-105; was 36 below 1024 px). A long word breaks rather
+     than widening a phone's page (review). */
   font-size: 45px;
+  overflow-wrap: anywhere;
 }
 .site-style-airy .site-page p {
   font-size: 18px;
@@ -988,7 +993,8 @@
 
 /* Plan cards as on showmine.com.au/pricing: the price (large, light) with its period under it on the left; the name
    (bold) and the "- " feature lines on the right. Cards 300px or wider side by side (three across on a desktop, as
-   the original), one per line on a phone. */
+   the original), one per line on a phone; inside a card the price stays on the left (SMN-105) except on the narrowest
+   pages. */
 .site-style-airy .site-pricing > ul {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   justify-content: stretch;
@@ -1043,10 +1049,12 @@
   align-self: start;
   justify-self: start;
 }
-/* The price on the left at every width, as the original on a phone too (SMN-105; was from 560 px). */
+/* The price on the left at every width, as the original on a phone too (SMN-105; was from 560 px). Feature lines
+   break long words, as the text column is narrow on a phone (review). */
 .site-style-airy .site-plan {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 24px;
+  overflow-wrap: anywhere;
 }
 .site-style-airy .site-plan .site-price {
   order: 0;
@@ -1058,6 +1066,23 @@
 .site-style-airy .site-plan ul,
 .site-style-airy .site-plan .site-button {
   grid-column: 2;
+}
+/* On the narrowest pages (under 360 px) the price goes back above, so the features keep a readable width (review). */
+@container (max-width: 359.98px) {
+  .site-style-airy .site-plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site-style-airy .site-plan .site-price {
+    order: -1;
+    grid-column: 1;
+    grid-row: auto;
+    margin: 0 0 16px;
+  }
+  .site-style-airy .site-plan h3,
+  .site-style-airy .site-plan ul,
+  .site-style-airy .site-plan .site-button {
+    grid-column: 1;
+  }
 }
 
 /* The form as the HubSpot one: labels hidden but read by screen readers (the placeholders say the same), grey
@@ -1354,7 +1379,8 @@
 }
 
 /* SMN-101. Header block: a title and an optional line under it, centred. Sizes: small 24, medium 32, large 36 on a
-   narrow page and 45 from 1024 px (as the airy style's big headings), custom from the block's --heading-size. The
+   narrow page and 45 from 1024 px (the airy page headings are 45 at every width since SMN-105), custom from the
+   block's --heading-size. The
    selector outranks `.site-style-airy .site-page h2`, so the chosen size wins in both styles. */
 .site-heading {
   text-align: center;
