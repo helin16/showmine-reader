@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -243,6 +244,69 @@ describe('featured articles', () => {
     expect(container.querySelector('.site-articles ul')).toBeNull();
     const none = show([{ id: 'a', type: 'articles', layout: 'featured' }]);
     expect(none.container.querySelector('.site-articles')).toBeNull();
+  });
+});
+
+// SMN-104: the list layout, as the original blog page.
+describe('articles as a list', () => {
+  const posts = [
+    { id: '1', title: 'One', excerpt: 'First words' },
+    { id: '2', title: 'Two', excerpt: null }
+  ];
+  test('each post with its title, excerpt and Read More, and the titles beside them; no pictures', () => {
+    const { container } = show(
+      [{ id: 'a', type: 'articles', layout: 'list' }],
+      {
+        a: posts
+      }
+    );
+    const root = container.querySelector('section') as HTMLElement;
+    expect(root.className).toBe('site-articles list');
+    const items = root.querySelectorAll('.site-articles-posts > li');
+    expect(items).toHaveLength(2);
+    expect(items[0].querySelector('.site-articles-title')).toHaveAttribute(
+      'href',
+      '/item/1'
+    );
+    expect(items[0].querySelector('.site-articles-title')).toHaveTextContent(
+      'One'
+    );
+    expect(items[0].querySelector('p')).toHaveTextContent('First words');
+    expect(items[0].querySelector('.site-read-more')).toHaveAttribute(
+      'href',
+      '/item/1'
+    );
+    expect(items[0].querySelector('.site-read-more')).toHaveTextContent(
+      'Read More…'
+    );
+    // No excerpt, no empty paragraph.
+    expect(items[1].querySelector('p')).toBeNull();
+    expect(
+      Array.from(root.querySelectorAll('.site-articles-titles a')).map(
+        a => a.textContent
+      )
+    ).toStrictEqual(['One', 'Two']);
+    expect(root.querySelectorAll('img')).toHaveLength(0);
+  });
+  test('the CSS puts the titles beside the posts from 1024px', () => {
+    const css = readFileSync('public/website.css', 'utf8');
+    expect(css).toMatch(
+      /@container \(min-width: 1024px\) \{\s*\.site-articles\.list \{\s*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 1fr\);/
+    );
+  });
+});
+
+// SMN-104: a linked card keeps its colours; footer pictures sit side by side.
+describe('second comparison fixes', () => {
+  const css = () => readFileSync('public/website.css', 'utf8');
+  test('a card with a link is not the link colour', () => {
+    expect(css()).toMatch(/\.site a\.site-card \{[^}]*color: inherit;/);
+  });
+  test('footer pictures are inline, at most 140 px in airy', () => {
+    expect(css()).toMatch(/\.site-footer-image \{\s*display: inline-block;/);
+    expect(css()).toMatch(
+      /\.site-style-airy \.site-footer-image img \{\s*max-width: 140px;/
+    );
   });
 });
 

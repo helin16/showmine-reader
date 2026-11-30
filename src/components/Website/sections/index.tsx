@@ -348,6 +348,32 @@ export const Articles = ({ section, articles }: iSection) => {
       <span>{item.title}</span>
     </a>
   );
+  // layout "list" (SMN-104, as the original blog page): each post's title, excerpt and Read More, one under another,
+  // and the titles again in a column beside them (under them on a narrow page).
+  if (section.layout === 'list') {
+    return (
+      <section className={'site-articles list'}>
+        <ul className={'site-articles-posts'}>
+          {articles.map(item => (
+            <li key={item.id}>
+              <a href={`/item/${item.id}`} className={'site-articles-title'}>
+                {item.title}
+              </a>
+              {item.excerpt ? <p>{item.excerpt}</p> : null}
+              <a href={`/item/${item.id}`} className={'site-read-more'}>
+                {'Read More…'}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <ul className={'site-articles-titles'}>
+          {articles.map(item => (
+            <li key={item.id}>{link(item, false)}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   if (!featured) {
     return (
       <section className={'site-articles'}>
