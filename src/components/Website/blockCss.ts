@@ -70,6 +70,13 @@ const getRules = (
   px('minWidth', 'min-width', 0, 1200);
   px('minHeight', 'min-height', 0, 1200);
   px('maxHeight', 'max-height', 0, 1200);
+  // A height limit counts the block's padding too (browser check: airy padding made a 120 px block 200 px tall).
+  if (
+    (intIn(style.minHeight, 0, 1200) ?? intIn(style.maxHeight, 0, 1200)) !==
+      undefined &&
+    width === undefined
+  )
+    declarations.push('box-sizing: border-box');
   // Content taller than the limit is cut at it instead of running over the next block (review).
   if (intIn(style.maxHeight, 0, 1200) !== undefined)
     declarations.push('overflow: hidden');

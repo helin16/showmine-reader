@@ -50,6 +50,17 @@ describe('per-device rules', () => {
     );
   });
 
+  test('a height limit counts the padding', () => {
+    expect(
+      getBlockRules(block({ maxHeight: 300, hidden: true })).split('\n')[0]
+    ).toBe(
+      '.site .sb-b1 { max-height: 300px !important; box-sizing: border-box !important; overflow: hidden !important }'
+    );
+    expect(getBlockRules(block({ minHeight: 100 }))).toBe(
+      '.site .sb-b1 { min-height: 100px !important; box-sizing: border-box !important }'
+    );
+  });
+
   test('tablet and mobile override every key, in that order', () => {
     const css = getBlockRules(
       block({
