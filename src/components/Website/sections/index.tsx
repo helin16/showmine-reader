@@ -74,7 +74,7 @@ export const Hero = ({ section, website, preview }: iSection) => (
 // when narrower. The text is plain; its line breaks show.
 export const Split = ({ section, website, preview }: iSection) => (
   <section
-    className={`site-split image-${section.imageSide === 'right' ? 'right' : 'left'}`}
+    className={`site-split image-${section.imageSide === 'right' ? 'right' : 'left'}${section.imageBelow === true ? ' image-below' : ''}`}
   >
     {section.imageUrl ? (
       <img src={section.imageUrl} alt={section.imageAlt || ''} />
@@ -359,6 +359,18 @@ export const Articles = ({ section, articles }: iSection) => {
             const excerpt = ItemService.getShareDescription(item);
             return (
               <li key={item.id}>
+                {/* The cover picture above the post, as the original blog (SMN-105); a post without one shows none.
+                    Part of the title link for a pointer, hidden from screen readers (the title says it). */}
+                {item.CoverAsset?.url ? (
+                  <a
+                    href={`/item/${item.id}`}
+                    tabIndex={-1}
+                    aria-hidden={'true'}
+                  >
+                    {/* Full width of the column: the picture as uploaded, not the 300 px thumbnail. */}
+                    <img src={`${item.CoverAsset.url}`} alt={''} />
+                  </a>
+                ) : null}
                 <a href={`/item/${item.id}`} className={'site-articles-title'}>
                   {item.title}
                 </a>

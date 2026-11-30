@@ -286,7 +286,38 @@ describe('articles as a list', () => {
         a => a.textContent
       )
     ).toStrictEqual(['One', 'Two']);
+    // No cover, no picture.
     expect(root.querySelectorAll('img')).toHaveLength(0);
+  });
+
+  // SMN-105: the cover picture above each post, as the original blog.
+  test('a post with a cover shows it above its title, full size, out of the reading order', () => {
+    const { container } = show(
+      [{ id: 'a', type: 'articles', layout: 'list' }],
+      {
+        a: [
+          {
+            id: '1',
+            title: 'One',
+            CoverAsset: { url: 'https://res.test/image/upload/a.png' }
+          },
+          { id: '2', title: 'Two' }
+        ]
+      }
+    );
+    const items = container.querySelectorAll('.site-articles-posts > li');
+    const first = items[0].firstElementChild as HTMLElement;
+    expect(first.tagName).toBe('A');
+    expect(first).toHaveAttribute('aria-hidden', 'true');
+    expect(first).toHaveAttribute('tabindex', '-1');
+    expect(first.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://res.test/image/upload/a.png'
+    );
+    expect(items[1].querySelector('img')).toBeNull();
+    expect(
+      container.querySelectorAll('.site-articles-titles img')
+    ).toHaveLength(0);
   });
   test('an excerpt shows without HTML, falls back to the text, and none shows no paragraph', () => {
     const { container } = show(
@@ -351,6 +382,42 @@ describe('second comparison fixes', () => {
     expect(css()).toMatch(/\.site-footer-image \{\s*display: inline-block;/);
     expect(css()).toMatch(
       /\.site-style-airy \.site-footer-image img \{\s*max-width: 140px;/
+    );
+  });
+});
+
+// SMN-105: phone layout.
+describe('phone layout', () => {
+  const css = () => readFileSync('public/website.css', 'utf8');
+  test('picture under the text on a phone is a class, and the CSS orders it below 768 px', () => {
+    const { container } = show([
+      {
+        id: 's',
+        type: 'split',
+        heading: 'H',
+        imageUrl: 'p.png',
+        imageBelow: true
+      },
+      { id: 't', type: 'split', heading: 'H', imageUrl: 'p.png' }
+    ]);
+    const [below, normal] = Array.from(
+      container.querySelectorAll('.site-split')
+    );
+    expect(below).toHaveClass('image-below');
+    expect(normal).not.toHaveClass('image-below');
+    expect(css()).toMatch(
+      /@container \(max-width: 767\.98px\) \{\s*\.site-split\.image-below > img \{\s*order: 2;/
+    );
+  });
+  test('airy big headings are 45 px at every width; plan cards keep two columns', () => {
+    expect(css()).toMatch(
+      /\.site-style-airy \.site-page h1,\n\.site-style-airy \.site-page h2 \{[^}]*font-size: 45px;/
+    );
+    expect(css()).not.toMatch(
+      /font-size: 36px;\n\}\n\.site-style-airy \.site-page p/
+    );
+    expect(css()).toMatch(
+      /\n\.site-style-airy \.site-plan \{\n  grid-template-columns: auto minmax\(0, 1fr\);/
     );
   });
 });

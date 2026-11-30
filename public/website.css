@@ -264,6 +264,12 @@
 .site-split .site-buttons {
   justify-content: flex-start;
 }
+/* SMN-105: "picture under the text on a phone": below 768 px the text comes first. */
+@container (max-width: 767.98px) {
+  .site-split.image-below > img {
+    order: 2;
+  }
+}
 @container (min-width: 768px) {
   .site-split {
     grid-template-columns: 1fr 1fr;
@@ -597,6 +603,14 @@
 .site-articles-posts li {
   margin-bottom: 48px;
 }
+.site-articles-posts img {
+  /* SMN-105: the cover picture above each post, as the original blog. */
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 16px;
+  border-radius: 4px;
+}
 .site-articles-posts .site-articles-title {
   display: block;
   font-size: 1.25rem;
@@ -713,7 +727,8 @@
 }
 .site-style-airy .site-page h1,
 .site-style-airy .site-page h2 {
-  font-size: 36px;
+  /* 45 px at every width, as the original on a phone too (SMN-105; was 36 below 1024 px). */
+  font-size: 45px;
 }
 .site-style-airy .site-page p {
   font-size: 18px;
@@ -932,10 +947,6 @@
 }
 
 @container (min-width: 1024px) {
-  .site-style-airy .site-page h1,
-  .site-style-airy .site-page h2 {
-    font-size: 45px;
-  }
   .site-style-airy .site-page p {
     font-size: 20px;
     line-height: 36px;
@@ -1032,22 +1043,21 @@
   align-self: start;
   justify-self: start;
 }
-@container (min-width: 560px) {
-  .site-style-airy .site-plan {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 24px;
-  }
-  .site-style-airy .site-plan .site-price {
-    order: 0;
-    grid-column: 1;
-    grid-row: 1 / span 3;
-    margin: 0;
-  }
-  .site-style-airy .site-plan h3,
-  .site-style-airy .site-plan ul,
-  .site-style-airy .site-plan .site-button {
-    grid-column: 2;
-  }
+/* The price on the left at every width, as the original on a phone too (SMN-105; was from 560 px). */
+.site-style-airy .site-plan {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 24px;
+}
+.site-style-airy .site-plan .site-price {
+  order: 0;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+.site-style-airy .site-plan h3,
+.site-style-airy .site-plan ul,
+.site-style-airy .site-plan .site-button {
+  grid-column: 2;
 }
 
 /* The form as the HubSpot one: labels hidden but read by screen readers (the placeholders say the same), grey
