@@ -10,7 +10,7 @@
 # NODE_VERSION     optional, default below (the API server's)
 # SETUP_IN_CONTAINER=1 skips systemd, the firewall and SSH (only for testing this script in a container)
 #
-# See docs/aws-server.md for the whole runbook.
+# See docs/reader-server.md for the whole runbook.
 set -euo pipefail
 
 NODE_VERSION="${NODE_VERSION:-26.13.0}"
@@ -28,6 +28,7 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [ -n "${READER_HOSTS:-}" ] || fail "READER_HOSTS is required, for example \"r2.showmine.com.au\""
 [ -n "${DEPLOY_PUBLIC_KEY:-}" ] || fail "DEPLOY_PUBLIC_KEY is required (the GitHub deploy key's public half)"
 case "$DEPLOY_PUBLIC_KEY" in ssh-ed25519\ *|ssh-rsa\ *|ecdsa-sha2-*) ;; *) fail "DEPLOY_PUBLIC_KEY is not an SSH public key" ;; esac
+case "$DEPLOY_PUBLIC_KEY" in *$'\n'*|*$'\r'*) fail "DEPLOY_PUBLIC_KEY must be one line" ;; esac
 for host in $READER_HOSTS; do
   [[ "$host" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || fail "not a host name: $host"
 done
@@ -50,11 +51,11 @@ APT::Periodic::Unattended-Upgrade "1";
 EOF
 
 if [ "$IN_CONTAINER" != "1" ]; then
-  say "SSH: keys only, no root login"
+  say "SSH: keys only, for root too (Vultr logs in as root with the key chosen when the server was made)"
   cat > /etc/ssh/sshd_config.d/10-showmine.conf <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitRootLogin no
+PermitRootLogin prohibit-password
 EOF
   sshd -t
   systemctl reload ssh
@@ -106,11 +107,13 @@ install -o "$APP_USER" -g "$APP_USER" -m 644 "$HERE/ecosystem.config.js" "$APP_D
 install -o root -g root -m 755 "$HERE/showmine-reader-deploy" /usr/local/bin/showmine-reader-deploy
 
 say "Deploy key: it can only run showmine-reader-deploy"
+# Root owns the key file and its folder, so code running as showmine (the app, a release) cannot lift the restriction.
+# This file holds only the deploy key: running the script again replaces it.
 SSH_DIR="/home/${APP_USER}/.ssh"
-install -d -o "$APP_USER" -g "$APP_USER" -m 700 "$SSH_DIR"
+install -d -o root -g root -m 755 "$SSH_DIR"
 printf 'restrict,command="/usr/local/bin/showmine-reader-deploy" %s\n' "$DEPLOY_PUBLIC_KEY" > "$SSH_DIR/authorized_keys"
-chown "$APP_USER:$APP_USER" "$SSH_DIR/authorized_keys"
-chmod 600 "$SSH_DIR/authorized_keys"
+chown root:root "$SSH_DIR/authorized_keys"
+chmod 644 "$SSH_DIR/authorized_keys"
 
 say "PM2 logs rotated daily, 14 kept"
 cat > /etc/logrotate.d/showmine-reader <<EOF
@@ -164,6 +167,6 @@ say "Done"
 cat <<EOF
 Next:
   1. Put the server key in ${APP_DIR}/shared/.env (SHOWMINE_SERVER_KEY=...).
-  2. Run the "Deploy" workflow in GitHub (docs/aws-server.md).
+  2. Run the "Deploy" workflow in GitHub (docs/reader-server.md).
   3. Check: curl -fsS https://$(printf '%s' "$READER_HOSTS" | cut -d' ' -f1)/api/health
 EOF

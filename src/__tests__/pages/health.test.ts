@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import health from '@/pages/api/health';
+import health, { forgetApiCheck } from '@/pages/api/health';
 
 const call = async (query: Record<string, string> = {}) => {
   const res = {
@@ -24,18 +24,20 @@ const call = async (query: Record<string, string> = {}) => {
 describe('/api/health (SMN-107)', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_API_END_POINT', 'https://api.example.test');
+    forgetApiCheck();
   });
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
-  test('answers 200 without asking the API, never cached', async () => {
+  test('answers 200 with the build id without asking the API, never cached', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const res = await call();
     expect(res.statusCode).toBe(200);
-    expect(res.body).toStrictEqual({ ok: true });
+    expect(res.body).toStrictEqual({ ok: true, build: expect.any(String) });
     expect(res.headers['Cache-Control']).toBe('no-store');
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -49,7 +51,11 @@ describe('/api/health (SMN-107)', () => {
       expect.objectContaining({ signal: expect.anything() })
     );
     expect(res.statusCode).toBe(200);
-    expect(res.body).toStrictEqual({ ok: true, api: true });
+    expect(res.body).toStrictEqual({
+      ok: true,
+      api: true,
+      build: expect.any(String)
+    });
   });
 
   test.each([
@@ -59,6 +65,24 @@ describe('/api/health (SMN-107)', () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(answer));
     const res = await call({ api: '1' });
     expect(res.statusCode).toBe(503);
-    expect(res.body).toStrictEqual({ ok: false, api: false });
+    expect(res.body).toStrictEqual({
+      ok: false,
+      api: false,
+      build: expect.any(String)
+    });
+  });
+
+  test('with api=1, the API is asked at most once in 10 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    await call({ api: '1' });
+    vi.setSystemTime(new Date('2026-12-01T00:00:09.999Z'));
+    await call({ api: '1' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date('2026-12-01T00:00:10Z'));
+    await call({ api: '1' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

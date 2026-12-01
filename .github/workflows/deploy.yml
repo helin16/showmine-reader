@@ -1,5 +1,5 @@
-# SMN-107: builds the Reader and deploys it to the AWS server, after CI passes on master (or by hand).
-# Repository settings Lin adds (docs/aws-server.md):
+# SMN-107: builds the Reader and deploys it to its own Vultr server, after CI passes on master (or by hand).
+# Repository settings Lin adds (docs/reader-server.md):
 #   variables: READER_SERVER_HOST and the build's public values NEXT_PUBLIC_* (the same as on Vercel)
 #   secrets:   READER_DEPLOY_KEY (private deploy key), READER_SSH_KNOWN_HOSTS (ssh-keyscan of the server)
 # The server only lets this key run showmine-reader-deploy; the run-time secret stays on the server.
@@ -35,11 +35,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT }}
+      # Two pushes' CI runs can finish out of order, and an old run can be re-run: only master's newest commit is
+      # deployed, so an older one never replaces it (its own run deploys the newest).
+      - name: Only master's newest commit
+        id: tip
+        run: |
+          git fetch --depth=1 origin master
+          if [ "$(git rev-parse FETCH_HEAD)" != "$COMMIT" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            echo "::notice::$COMMIT is not master's newest commit; not deployed"
+          fi
       - uses: actions/setup-node@v7
+        if: steps.tip.outputs.skip != '1'
         with:
           node-version-file: .nvmrc
       - run: npx -y yarn@1.22.22 install --frozen-lockfile
+        if: steps.tip.outputs.skip != '1'
       - name: Build
+        if: steps.tip.outputs.skip != '1'
         run: npx next build --webpack
         env:
           NEXT_PUBLIC_API_END_POINT: ${{ vars.NEXT_PUBLIC_API_END_POINT }}
@@ -52,8 +65,10 @@ jobs:
           NEXT_PUBLIC_MARKETING_SITE_URL: ${{ vars.NEXT_PUBLIC_MARKETING_SITE_URL }}
           NEXT_PUBLIC_READER_BASE_URL: ${{ vars.NEXT_PUBLIC_READER_BASE_URL }}
       - name: Pack
+        if: steps.tip.outputs.skip != '1'
         run: tar -czf release.tgz --exclude=.next/cache .next public package.json yarn.lock next.config.js .nvmrc
       - name: Send to the server
+        if: steps.tip.outputs.skip != '1'
         env:
           DEPLOY_KEY: ${{ secrets.READER_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.READER_SSH_KNOWN_HOSTS }}
@@ -64,4 +79,5 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes "showmine@${HOST}" "deploy ${COMMIT}" < release.tgz
       - name: Check
+        if: steps.tip.outputs.skip != '1'
         run: curl -fsS --retry 5 --retry-delay 3 "https://${{ vars.READER_SERVER_HOST }}/api/health"

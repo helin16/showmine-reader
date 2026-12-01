@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# SMN-107: the only command the GitHub deploy key may run (forced in ~showmine/.ssh/authorized_keys), and the one
-# Lin runs by hand to roll back. Installed as /usr/local/bin/showmine-reader-deploy by server-setup.sh.
+# SMN-107: the only command the GitHub deploy key may run (forced in ~showmine/.ssh/authorized_keys, which root owns),
+# and the one Lin runs by hand to roll back. Installed as /usr/local/bin/showmine-reader-deploy by server-setup.sh.
 #
-#   deploy <commit>   a release packed by the Deploy workflow arrives on stdin (tar.gz); unpack, install, switch,
-#                     reload, wait for /api/health, and switch back if it never answers
+#   deploy <commit>   a release packed by the Deploy workflow arrives on stdin (tar.gz); check, unpack, install,
+#                     switch, reload, wait until /api/health reports the new build, and switch back if it never does
 #   rollback          switch to the release before the current one and reload
 #   current           print the current release
 #
 # Over SSH the command comes in SSH_ORIGINAL_COMMAND; by hand: sudo -u showmine showmine-reader-deploy rollback
+#
+# Trust: whoever can deploy runs code as the showmine user (the app, and yarn's install scripts). The checks below
+# stop a package writing outside its own folder, not a release doing harm once it runs.
 set -euo pipefail
 
 APP_DIR="${READER_APP_DIR:-/var/www/showmine-reader}"
@@ -15,6 +18,7 @@ RELEASES="$APP_DIR/releases"
 CURRENT="$APP_DIR/current"
 KEEP=5
 MAX_UPLOAD_BYTES=$((300 * 1024 * 1024))
+MAX_UNPACKED_BYTES=$((1024 * 1024 * 1024))
 HEALTH_URL="${READER_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 export PATH="/opt/node/bin:$PATH"
 
@@ -27,23 +31,47 @@ ACTION="${ARGS[0]:-}"
 exec 9>"$APP_DIR/.deploy.lock"
 flock -n 9 || fail "another deploy is running"
 
+# PM2 without the lock's file, so a PM2 daemon it starts never holds the lock
+pm2q() { pm2 "$@" 9>&- >/dev/null; }
+
+# Waits up to a minute until /api/health reports build $1
 healthy() {
   for _ in $(seq 1 30); do
-    curl -fsS -o /dev/null --max-time 2 "$HEALTH_URL" && return 0
+    if curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null | grep -q "\"build\":\"$1\""; then
+      return 0
+    fi
     sleep 2
   done
   return 1
 }
 
+build_of() { cat "$1/.next/BUILD_ID" 2>/dev/null || true; }
+
 switch_to() {
-  ln -sfn "$1" "$CURRENT.tmp"
-  mv -T "$CURRENT.tmp" "$CURRENT"
-  pm2 startOrReload "$APP_DIR/ecosystem.config.js" --update-env >/dev/null
+  ln -sfn "$1" "$CURRENT.tmp" && mv -T "$CURRENT.tmp" "$CURRENT" \
+    && pm2q startOrReload "$APP_DIR/ecosystem.config.js" --update-env
 }
 
 previous_of() {
   # The newest release older than $1, by name (names start with a sortable time)
   ls -1 "$RELEASES" | sort | awk -v cur="$(basename "$1")" '$0 < cur' | tail -n 1
+}
+
+# Refuses a package with links, absolute paths, ".." or more than MAX_UNPACKED_BYTES unpacked
+check_package() {
+  local listing
+  listing="$(tar -tvzf "$1")" || return 1
+  if printf '%s\n' "$listing" | awk '{print substr($1,1,1)}' | grep -qv '^[-d]$'; then
+    echo "the package holds links or special files"; return 1
+  fi
+  if tar -tzf "$1" | grep -qE '(^/|(^|/)\.\.(/|$))'; then
+    echo "the package holds an absolute or .. path"; return 1
+  fi
+  local size
+  size="$(printf '%s\n' "$listing" | awk '{s+=$3} END {printf "%d", s}')"
+  if [ "$size" -gt "$MAX_UNPACKED_BYTES" ]; then
+    echo "the package unpacks to more than 1 GB"; return 1
+  fi
 }
 
 case "$ACTION" in
@@ -52,28 +80,34 @@ case "$ACTION" in
     [[ "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]] || fail "deploy needs a commit id"
     NAME="$(date -u +%Y%m%d%H%M%S)-${COMMIT:0:12}"
     DIR="$RELEASES/$NAME"
+    UPLOAD="$RELEASES/.$NAME.tgz"
+    trap 'rm -f "$UPLOAD"' EXIT
+    head -c "$MAX_UPLOAD_BYTES" > "$UPLOAD"
+    WHY="$(check_package "$UPLOAD" 2>&1)" || fail "could not unpack the release: ${WHY:-not a tar.gz}"
     mkdir "$DIR"
-    head -c "$MAX_UPLOAD_BYTES" | tar -xzf - -C "$DIR" || { rm -rf "$DIR"; fail "could not unpack the release"; }
-    [ -f "$DIR/.next/BUILD_ID" ] || { rm -rf "$DIR"; fail "the release has no Next build"; }
-    (cd "$DIR" && yarn install --production --frozen-lockfile --non-interactive --silent) \
+    tar -xzf "$UPLOAD" -C "$DIR" --no-same-owner || { rm -rf "$DIR"; fail "could not unpack the release"; }
+    BUILD="$(build_of "$DIR")"
+    [ -n "$BUILD" ] || { rm -rf "$DIR"; fail "the release has no Next build"; }
+    (cd "$DIR" && yarn install --production --frozen-lockfile --non-interactive --silent 9>&-) \
       || { rm -rf "$DIR"; fail "yarn install failed"; }
     ln -sfn "$APP_DIR/shared/.env" "$DIR/.env.production.local"
     PREVIOUS="$(readlink -f "$CURRENT" 2>/dev/null || true)"
-    switch_to "$DIR"
-    if ! healthy; then
+    if ! { switch_to "$DIR" && healthy "$BUILD"; }; then
       if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
-        switch_to "$PREVIOUS"
+        switch_to "$PREVIOUS" || true
         rm -rf "$DIR"
-        healthy || fail "the new release never answered; switched back to $(basename "$PREVIOUS"), which does not answer either"
-        pm2 save >/dev/null
+        healthy "$(build_of "$PREVIOUS")" \
+          || fail "the new release never answered; switched back to $(basename "$PREVIOUS"), which does not answer either"
+        pm2q save
         fail "the new release never answered $HEALTH_URL; switched back to $(basename "$PREVIOUS")"
       fi
       fail "the new release never answered $HEALTH_URL"
     fi
-    pm2 save >/dev/null
-    # Keep the newest $KEEP, never the current one
+    pm2q save
+    # Keep the newest $KEEP, and never the current or the previous one (a rollback's target)
     ls -1 "$RELEASES" | sort | head -n -"$KEEP" | while read -r old; do
-      [ "$RELEASES/$old" = "$(readlink -f "$CURRENT")" ] || rm -rf "${RELEASES:?}/$old"
+      case "$RELEASES/$old" in "$DIR" | "$PREVIOUS") continue ;; esac
+      rm -rf "${RELEASES:?}/$old"
     done
     echo "deployed $NAME"
     ;;
@@ -81,9 +115,9 @@ case "$ACTION" in
     NOW="$(readlink -f "$CURRENT" 2>/dev/null)" || fail "nothing is deployed"
     PREV="$(previous_of "$NOW")"
     [ -n "$PREV" ] || fail "no release before $(basename "$NOW")"
-    switch_to "$RELEASES/$PREV"
-    healthy || fail "$PREV does not answer either; look at: pm2 logs reader"
-    pm2 save >/dev/null
+    switch_to "$RELEASES/$PREV" || fail "PM2 could not start $PREV; look at: pm2 logs reader"
+    healthy "$(build_of "$RELEASES/$PREV")" || fail "$PREV does not answer either; look at: pm2 logs reader"
+    pm2q save
     echo "rolled back to $PREV"
     ;;
   current)

@@ -1,4 +1,4 @@
-// SMN-107: how PM2 runs the Reader on the AWS server. Two instances in cluster mode, so a reload replaces them one at
+// SMN-107: how PM2 runs the Reader on its own Vultr server. Two instances in cluster mode, so a reload replaces them one at
 // a time without dropping requests. Only Caddy reaches it (127.0.0.1). The secret comes from shared/.env, linked into
 // each release as .env.production.local, which Next reads at start.
 module.exports = {
