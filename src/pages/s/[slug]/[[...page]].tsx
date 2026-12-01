@@ -116,6 +116,18 @@ const loadArticles = async (website: iWebsite, page: iWebsitePage) => {
   );
 };
 
+// The visitor's query string, without the route's own slug and page.
+const toSearch = (query: Record<string, unknown> = {}) => {
+  const search = new URLSearchParams(
+    Object.entries(query)
+      .filter(([key]) => key !== 'slug' && key !== 'page')
+      .flatMap(([key, value]) =>
+        (Array.isArray(value) ? value : [value]).map(item => [key, `${item}`])
+      )
+  ).toString();
+  return search ? `?${search}` : '';
+};
+
 // Errors are logged by message only: an axios error carries its request headers, including the server key.
 export const getServerSideProps = async ({ params, query, req, res }: any) => {
   // Drafts only at the Reader's own /s/ address.
@@ -145,9 +157,10 @@ export const getServerSideProps = async ({ params, query, req, res }: any) => {
       }
       if (found.redirectTo) {
         return {
+          // Temporary: the owner may later prefer the other name, and browsers keep a permanent one for good.
           redirect: {
-            destination: `${found.redirectTo}/${pageSlug || ''}`,
-            permanent: true
+            destination: `${found.redirectTo}/${pageSlug || ''}${toSearch(query)}`,
+            permanent: false
           }
         };
       }

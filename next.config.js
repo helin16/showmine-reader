@@ -61,12 +61,13 @@ const nextConfig = {
   // sets X-ShowMine-Site: 1 on those requests and its named sites (r.showmine66.com, ...) remove it, so only Caddy
   // decides. Its pages go to the website page, which finds the website by the host (`_host`: addresses have no
   // underscore). Page addresses are one part of a-z, 0-9 and hyphens, so the app's files, its API routes, articles
-  // (/item/<id>) and files such as /website.css are never rewritten.
+  // (/item/<id>) and files such as /website.css are never rewritten. /redirect and /wechat-return stay the Reader's:
+  // the WeChat sign-in for comments comes back to them on the same host.
   rewrites: async () => ({
     beforeFiles: [
       { source: '/', has: [SITE_HOST], destination: '/s/_host' },
       {
-        source: '/:page([a-z0-9-]{1,40})',
+        source: '/:page((?!redirect$|wechat-return$)[a-z0-9-]{1,40})',
         has: [SITE_HOST],
         destination: '/s/_host/:page'
       }

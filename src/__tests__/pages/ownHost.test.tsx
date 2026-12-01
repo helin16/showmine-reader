@@ -78,6 +78,7 @@ describe('a website on its own host', () => {
     test('finds the website by the host, with its pages at the root, and counts the view', async () => {
       const { result } = await visit('bakery.com', ['pricing']);
       expect(WebsiteService.lookupHost).toHaveBeenCalledWith('bakery.com');
+      expect(result.props.website.basePath).toBe('');
       expect(WebsiteService.getPublicWebsite).toHaveBeenCalledWith(
         'bakery-abc123',
         undefined
@@ -110,14 +111,19 @@ describe('a website on its own host', () => {
         slug: 'bakery-abc123',
         redirectTo: 'https://bakery.com'
       });
-      expect((await visit('www.bakery.com', ['pricing'])).result).toStrictEqual(
-        {
-          redirect: {
-            destination: 'https://bakery.com/pricing',
-            permanent: true
-          }
+      // Next's query holds the route's slug and page beside the visitor's own.
+      const withQuery = await visit('www.bakery.com', ['pricing'], {
+        slug: '_host',
+        page: ['pricing'],
+        utm: 'a b',
+        tag: ['x', 'y']
+      });
+      expect(withQuery.result).toStrictEqual({
+        redirect: {
+          destination: 'https://bakery.com/pricing?utm=a+b&tag=x&tag=y',
+          permanent: false
         }
-      );
+      });
       expect((await visit('www.bakery.com')).result.redirect.destination).toBe(
         'https://bakery.com/'
       );
@@ -213,6 +219,8 @@ describe('the rewrite for website hosts (next.config.js)', () => {
       '/website.css',
       '/fonts/a.woff2',
       '/favicon.ico',
+      '/redirect',
+      '/wechat-return',
       '/s/x',
       '/Pricing',
       `/${'a'.repeat(41)}`
@@ -253,6 +261,9 @@ describe('/api/tls-allowed', () => {
       host === 'bakery.com' ? { slug: 'b', redirectTo: null } : null
     );
     expect(await ask('bakery.com')).toBe(200);
+    expect(WebsiteService.lookupHost).toHaveBeenCalledWith('bakery.com', {
+      forCertificate: true
+    });
     expect(await ask('bakery.com', '::1')).toBe(200);
     expect(await ask('made-up.com')).toBe(404);
   });

@@ -169,7 +169,8 @@ LOG='	log {
 		}
 	}'
 install -d -o caddy -g caddy /var/log/caddy 2>/dev/null || install -d /var/log/caddy
-cat > /etc/caddy/Caddyfile <<EOF
+# Written beside the live one and checked first: a bad file never replaces it (a restart would then fail).
+cat > /etc/caddy/Caddyfile.new <<EOF
 # Written by deploy/server-setup.sh (SMN-107). Run the script again to change the names.
 {
 	# SMN-79: a certificate for any other name only once the Reader says it shows a website (pages/api/tls-allowed).
@@ -182,7 +183,7 @@ ${SITES%, } {
 ${TLS_LINE}
 	encode zstd gzip
 	# Caddy's own certificate question (on_demand_tls below), never asked from outside
-	respond /api/tls-allowed 404
+	respond /api/tls-allowed* 404
 	reverse_proxy 127.0.0.1:3000 {
 		# only the sites below may say a request is for a website's own name
 		header_up -X-ShowMine-Site
@@ -190,11 +191,11 @@ ${TLS_LINE}
 ${LOG}
 }
 
-# SMN-79: websites on their ShowMine subdomain or own domain. The Reader finds the website by the host (src/proxy.ts).
+# SMN-79: websites on their ShowMine subdomain or own domain. The Reader finds the website by the host (next.config.js rewrites).
 https:// {
 ${SITE_TLS}
 	encode zstd gzip
-	respond /api/tls-allowed 404
+	respond /api/tls-allowed* 404
 	reverse_proxy 127.0.0.1:3000 {
 		header_up X-ShowMine-Site 1
 	}
@@ -205,13 +206,15 @@ http:// {
 	redir https://{host}{uri} 308
 }
 EOF
-caddy fmt --overwrite /etc/caddy/Caddyfile
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+caddy fmt --overwrite /etc/caddy/Caddyfile.new
+caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile
+mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
 # validate opens the log file as root; Caddy runs as caddy and must own it
 chown -R caddy:caddy /var/log/caddy 2>/dev/null || true
 if [ "$IN_CONTAINER" != "1" ]; then
   systemctl enable caddy
-  systemctl reload caddy || systemctl restart caddy
+  # A reload that fails keeps the running configuration; a restart would take the site down.
+  if systemctl is-active --quiet caddy; then systemctl reload caddy; else systemctl start caddy; fi
 fi
 
 say "Done"

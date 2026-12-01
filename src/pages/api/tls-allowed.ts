@@ -13,7 +13,9 @@ const tlsAllowed = async (req: NextApiRequest, res: NextApiResponse) => {
     res.status(404).end();
     return;
   }
-  const found = await WebsiteService.lookupHost(domain).catch((err: Error) => {
+  const found = await WebsiteService.lookupHost(domain, {
+    forCertificate: true
+  }).catch((err: Error) => {
     console.error(err?.message);
     return null;
   });

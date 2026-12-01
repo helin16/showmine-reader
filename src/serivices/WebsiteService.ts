@@ -44,17 +44,27 @@ const HOST_KEEP_MAX = 10000;
 type iHost = { slug: string; redirectTo: string | null } | null;
 const hosts = new Map<string, { at: number; found: iHost }>();
 
+// A host name of letter or digit labels ending in a letter label: IP addresses and junk never reach the API.
+const HOST_PATTERN =
+  /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+
+// forCertificate: Caddy's question, for which the API also wants an unproven own domain to lead here in DNS.
 const lookupHost = async (
   rawHost: string,
-  now = Date.now()
+  { forCertificate = false, now = Date.now() } = {}
 ): Promise<iHost> => {
   const host = rawHost.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
-  const kept = hosts.get(host);
+  if (!HOST_PATTERN.test(host)) {
+    return null;
+  }
+  const key = `${forCertificate ? 'tls ' : ''}${host}`;
+  const kept = hosts.get(key);
   if (kept && now - kept.at < HOST_KEEP_MS) {
     return kept.found;
   }
   const found: iHost = await AppService.get(
-    `/publicWebsite/host/${encodeURIComponent(host)}`
+    `/publicWebsite/host/${encodeURIComponent(host)}`,
+    forCertificate ? { tls: '1' } : {}
   )
     .then(resp => resp.data)
     .catch(err => {
@@ -63,11 +73,12 @@ const lookupHost = async (
       }
       throw err;
     });
-  // ponytail: made-up names could fill it, so it starts again past 10,000; a real cache if that ever shows in memory.
+  // Full: the oldest goes, so made-up names never push every real host out at once.
   if (hosts.size >= HOST_KEEP_MAX) {
-    hosts.clear();
+    hosts.delete(hosts.keys().next().value as string);
   }
-  hosts.set(host, { at: now, found });
+  hosts.delete(key);
+  hosts.set(key, { at: now, found });
   return found;
 };
 
