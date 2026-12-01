@@ -10,6 +10,8 @@ import iItem from '@/types/iItem';
 import { iWebsite, iWebsitePage } from '@/types/iWebsite';
 
 // A company's website (showmine-admin specs/001-website-builder, contracts/reader-routes.md).
+// At /s/_host on a website's own host (SMN-79): next.config.js rewrites its pages here.
+export const HOST_SLUG = '_host';
 // ShowMine's automated checks, which are not counted as views (as on the item page).
 const E2E_USER_AGENT = 'ShowMine-E2E';
 type iWebsitePageProps = {
@@ -47,6 +49,11 @@ const WebsitePage = ({
     page.title;
   // After "|": the site's name (SMN-100), else the company's.
   const siteName = website.seo?.siteName?.trim() || website.company.name;
+  // One address for search engines wherever the page is opened (SMN-79): own domain, subdomain, else the Reader's.
+  const siteUrl =
+    website.siteUrl ||
+    `${process.env.NEXT_PUBLIC_READER_BASE_URL || ''}/s/${website.slug}`;
+  const isHome = page.slug === website.pages[0]?.slug;
   return (
     <>
       <Header
@@ -56,6 +63,13 @@ const WebsitePage = ({
           page.seo?.imageUrl || website.seo?.imageUrl || website.company.logoUrl
         }
         icon={website.seo?.faviconUrl}
+        url={
+          preview || website.isPreview
+            ? undefined
+            : isHome
+              ? siteUrl
+              : `${siteUrl}/${page.slug}`
+        }
       />
       {preview || website.isPreview ? (
         <Head>
@@ -104,21 +118,45 @@ const loadArticles = async (website: iWebsite, page: iWebsitePage) => {
 
 // Errors are logged by message only: an axios error carries its request headers, including the server key.
 export const getServerSideProps = async ({ params, query, req, res }: any) => {
+  // Drafts only at the Reader's own /s/ address.
   const preview =
-    typeof query?.preview === 'string' ? query.preview : undefined;
+    params.slug !== HOST_SLUG && typeof query?.preview === 'string'
+      ? query.preview
+      : undefined;
   if (preview !== undefined) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');
     res.setHeader('Referrer-Policy', 'no-referrer');
   }
   try {
-    const website = await WebsiteService.getPublicWebsite(
-      `${params.slug}`,
-      preview
-    );
     const pageSlug = Array.isArray(params.page)
       ? params.page.join('/')
       : undefined;
+    // On a website's own host (SMN-79, src/proxy.ts): the host names the website, and its pages are at the root.
+    const isOwnHost = params.slug === HOST_SLUG;
+    let slug = `${params.slug}`;
+    if (isOwnHost) {
+      const found = await WebsiteService.lookupHost(
+        `${req?.headers?.host || ''}`
+      );
+      if (!found) {
+        res.statusCode = 404;
+        return { props: {} };
+      }
+      if (found.redirectTo) {
+        return {
+          redirect: {
+            destination: `${found.redirectTo}/${pageSlug || ''}`,
+            permanent: true
+          }
+        };
+      }
+      slug = found.slug;
+    }
+    const website = await WebsiteService.getPublicWebsite(slug, preview);
+    if (isOwnHost) {
+      website.basePath = '';
+    }
     const page =
       pageSlug === undefined
         ? website.pages[0]
@@ -137,8 +175,8 @@ export const getServerSideProps = async ({ params, query, req, res }: any) => {
     const [articles] = await Promise.all([
       loadArticles(website, page),
       isCounted
-        ? WebsiteService.countPageView(`${params.slug}`, page.slug).catch(
-            (err: Error) => console.error(err?.message)
+        ? WebsiteService.countPageView(slug, page.slug).catch((err: Error) =>
+            console.error(err?.message)
           )
         : undefined
     ]);

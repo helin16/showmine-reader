@@ -60,8 +60,10 @@ export type iWebsite = {
   slug: string;
   companyId: string;
   isPreview?: boolean;
-  // Where its pages live: /s/<slug> by default, /t/<id> for a template preview.
+  // Where its pages live: /s/<slug> by default, /t/<id> for a template preview, empty on its own host (SMN-79).
   basePath?: string;
+  // Its preferred address for search engines (SMN-79): own domain or subdomain; absent or null, its Reader address.
+  siteUrl?: string | null;
   theme?: {
     primaryColor?: string;
     fontPair?: string;

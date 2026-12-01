@@ -36,6 +36,43 @@ const sendMessage = (
   );
 
 // A template with sample content (GET /publicTemplate/:id).
+// Which website a host shows (SMN-79): its address, and where to send a visitor on the other name of a www./bare
+// pair; null when none. From the server only (server key). Kept a minute per host, found or not, for every page and
+// for Caddy's certificate question; an API failure is not kept.
+const HOST_KEEP_MS = 60000;
+const HOST_KEEP_MAX = 10000;
+type iHost = { slug: string; redirectTo: string | null } | null;
+const hosts = new Map<string, { at: number; found: iHost }>();
+
+const lookupHost = async (
+  rawHost: string,
+  now = Date.now()
+): Promise<iHost> => {
+  const host = rawHost.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+  const kept = hosts.get(host);
+  if (kept && now - kept.at < HOST_KEEP_MS) {
+    return kept.found;
+  }
+  const found: iHost = await AppService.get(
+    `/publicWebsite/host/${encodeURIComponent(host)}`
+  )
+    .then(resp => resp.data)
+    .catch(err => {
+      if (err?.response?.status === 404) {
+        return null;
+      }
+      throw err;
+    });
+  // ponytail: made-up names could fill it, so it starts again past 10,000; a real cache if that ever shows in memory.
+  if (hosts.size >= HOST_KEEP_MAX) {
+    hosts.clear();
+  }
+  hosts.set(host, { at: now, found });
+  return found;
+};
+
+export const forgetHosts = () => hosts.clear();
+
 const getPublicTemplate = (
   id: string
 ): Promise<{
@@ -47,8 +84,9 @@ const getPublicTemplate = (
     resp => resp.data
   );
 
+// Empty on the website's own host (SMN-79), where its pages are at the root.
 const getBasePath = (website: Pick<iWebsite, 'slug' | 'basePath'>) =>
-  website.basePath || `/s/${website.slug}`;
+  website.basePath ?? `/s/${website.slug}`;
 
 // Where a section link goes: a page of the same site, or a web, email or phone address. Anything else is dropped.
 const getHref = (
@@ -73,13 +111,14 @@ const getPageHref = (website: iWebsite, index: number, preview?: string) => {
     ? href.replace(
         `${getBasePath(website)}/${website.pages[0].slug}`,
         getBasePath(website)
-      )
+      ) || '/'
     : href;
 };
 
 const WebsiteService = {
   getPublicWebsite,
   countPageView,
+  lookupHost,
   sendMessage,
   getPublicTemplate,
   getHref,

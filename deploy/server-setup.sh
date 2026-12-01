@@ -153,20 +153,56 @@ if ! command -v caddy >/dev/null 2>&1; then
 fi
 SITES="$(printf '%s, ' $READER_HOSTS)"
 TLS_LINE=""
-[ "$IN_CONTAINER" = "1" ] && TLS_LINE="	tls internal"
-install -d -o caddy -g caddy /var/log/caddy 2>/dev/null || install -d /var/log/caddy
-cat > /etc/caddy/Caddyfile <<EOF
-# Written by deploy/server-setup.sh (SMN-107). Run the script again to change the names.
-${SITES%, } {
-${TLS_LINE}
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3000
-	log {
+SITE_TLS="	tls {
+		on_demand
+	}"
+if [ "$IN_CONTAINER" = "1" ]; then
+  TLS_LINE="	tls internal"
+  SITE_TLS="	tls internal {
+		on_demand
+	}"
+fi
+LOG='	log {
 		output file /var/log/caddy/reader-access.log {
 			roll_size 50MiB
 			roll_keep 10
 		}
+	}'
+install -d -o caddy -g caddy /var/log/caddy 2>/dev/null || install -d /var/log/caddy
+cat > /etc/caddy/Caddyfile <<EOF
+# Written by deploy/server-setup.sh (SMN-107). Run the script again to change the names.
+{
+	# SMN-79: a certificate for any other name only once the Reader says it shows a website (pages/api/tls-allowed).
+	on_demand_tls {
+		ask http://127.0.0.1:3000/api/tls-allowed
 	}
+}
+
+${SITES%, } {
+${TLS_LINE}
+	encode zstd gzip
+	# Caddy's own certificate question (on_demand_tls below), never asked from outside
+	respond /api/tls-allowed 404
+	reverse_proxy 127.0.0.1:3000 {
+		# only the sites below may say a request is for a website's own name
+		header_up -X-ShowMine-Site
+	}
+${LOG}
+}
+
+# SMN-79: websites on their ShowMine subdomain or own domain. The Reader finds the website by the host (src/proxy.ts).
+https:// {
+${SITE_TLS}
+	encode zstd gzip
+	respond /api/tls-allowed 404
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-ShowMine-Site 1
+	}
+${LOG}
+}
+
+http:// {
+	redir https://{host}{uri} 308
 }
 EOF
 caddy fmt --overwrite /etc/caddy/Caddyfile

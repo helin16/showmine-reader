@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import AppService from '@/serivices/AppService';
-import WebsiteService from '@/serivices/WebsiteService';
+import WebsiteService, { forgetHosts } from '@/serivices/WebsiteService';
 
 describe('WebsiteService.getPublicWebsite()', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -45,5 +45,70 @@ describe('WebsiteService.countPageView()', () => {
       { pageSlug: 'news' },
       { timeout: 1000 }
     );
+  });
+});
+
+describe('WebsiteService.lookupHost() (SMN-79)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetHosts();
+  });
+
+  test('asks once a minute per host, without port or case, found or not', async () => {
+    const get = vi
+      .spyOn(AppService, 'get')
+      .mockResolvedValueOnce({ data: { slug: 's', redirectTo: null } } as any)
+      .mockRejectedValueOnce({ response: { status: 404 } });
+    await expect(
+      WebsiteService.lookupHost('Bakery.com:443', 1000)
+    ).resolves.toStrictEqual({ slug: 's', redirectTo: null });
+    expect(get).toHaveBeenLastCalledWith('/publicWebsite/host/bakery.com');
+    await WebsiteService.lookupHost('bakery.com.', 60999);
+    expect(get).toHaveBeenCalledTimes(1);
+    await expect(
+      WebsiteService.lookupHost('bakery.com', 61000)
+    ).resolves.toBeNull();
+    await expect(
+      WebsiteService.lookupHost('bakery.com', 61001)
+    ).resolves.toBeNull();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  test('an API failure is passed on and not kept', async () => {
+    const get = vi
+      .spyOn(AppService, 'get')
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ data: { slug: 's', redirectTo: null } } as any);
+    await expect(WebsiteService.lookupHost('a.com', 0)).rejects.toThrow('down');
+    await expect(WebsiteService.lookupHost('a.com', 1)).resolves.toBeTruthy();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  test('starts again past 10,000 hosts', async () => {
+    const get = vi
+      .spyOn(AppService, 'get')
+      .mockRejectedValue({ response: { status: 404 } });
+    for (let i = 0; i <= 10000; i += 1) {
+      await WebsiteService.lookupHost(`h${i}.com`, 0);
+    }
+    await WebsiteService.lookupHost('h1.com', 0);
+    expect(get).toHaveBeenCalledTimes(10002);
+  });
+});
+
+describe('links on a website shown on its own host (SMN-79)', () => {
+  const site = {
+    slug: 'shop',
+    basePath: '',
+    pages: [{ slug: 'home' }, { slug: 'pricing' }]
+  } as any;
+
+  test('pages are at the root, the home page at /', () => {
+    expect(WebsiteService.getHref(site, '/pricing')).toBe('/pricing');
+    expect(WebsiteService.getPageHref(site, 0)).toBe('/');
+    expect(WebsiteService.getPageHref(site, 1)).toBe('/pricing');
+    expect(
+      WebsiteService.getPageHref({ ...site, basePath: undefined }, 0)
+    ).toBe('/s/shop');
   });
 });
