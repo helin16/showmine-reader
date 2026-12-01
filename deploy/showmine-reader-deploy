@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# SMN-107: the only command the GitHub deploy key may run (forced in ~showmine/.ssh/authorized_keys), and the one
+# Lin runs by hand to roll back. Installed as /usr/local/bin/showmine-reader-deploy by server-setup.sh.
+#
+#   deploy <commit>   a release packed by the Deploy workflow arrives on stdin (tar.gz); unpack, install, switch,
+#                     reload, wait for /api/health, and switch back if it never answers
+#   rollback          switch to the release before the current one and reload
+#   current           print the current release
+#
+# Over SSH the command comes in SSH_ORIGINAL_COMMAND; by hand: sudo -u showmine showmine-reader-deploy rollback
+set -euo pipefail
+
+APP_DIR="${READER_APP_DIR:-/var/www/showmine-reader}"
+RELEASES="$APP_DIR/releases"
+CURRENT="$APP_DIR/current"
+KEEP=5
+MAX_UPLOAD_BYTES=$((300 * 1024 * 1024))
+HEALTH_URL="${READER_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
+export PATH="/opt/node/bin:$PATH"
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+read -r -a ARGS <<< "${SSH_ORIGINAL_COMMAND:-$*}"
+ACTION="${ARGS[0]:-}"
+
+[ "$(id -un)" = "showmine" ] || [ -n "${READER_APP_DIR:-}" ] || fail "run as the showmine user"
+exec 9>"$APP_DIR/.deploy.lock"
+flock -n 9 || fail "another deploy is running"
+
+healthy() {
+  for _ in $(seq 1 30); do
+    curl -fsS -o /dev/null --max-time 2 "$HEALTH_URL" && return 0
+    sleep 2
+  done
+  return 1
+}
+
+switch_to() {
+  ln -sfn "$1" "$CURRENT.tmp"
+  mv -T "$CURRENT.tmp" "$CURRENT"
+  pm2 startOrReload "$APP_DIR/ecosystem.config.js" --update-env >/dev/null
+}
+
+previous_of() {
+  # The newest release older than $1, by name (names start with a sortable time)
+  ls -1 "$RELEASES" | sort | awk -v cur="$(basename "$1")" '$0 < cur' | tail -n 1
+}
+
+case "$ACTION" in
+  deploy)
+    COMMIT="${ARGS[1]:-}"
+    [[ "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]] || fail "deploy needs a commit id"
+    NAME="$(date -u +%Y%m%d%H%M%S)-${COMMIT:0:12}"
+    DIR="$RELEASES/$NAME"
+    mkdir "$DIR"
+    head -c "$MAX_UPLOAD_BYTES" | tar -xzf - -C "$DIR" || { rm -rf "$DIR"; fail "could not unpack the release"; }
+    [ -f "$DIR/.next/BUILD_ID" ] || { rm -rf "$DIR"; fail "the release has no Next build"; }
+    (cd "$DIR" && yarn install --production --frozen-lockfile --non-interactive --silent) \
+      || { rm -rf "$DIR"; fail "yarn install failed"; }
+    ln -sfn "$APP_DIR/shared/.env" "$DIR/.env.production.local"
+    PREVIOUS="$(readlink -f "$CURRENT" 2>/dev/null || true)"
+    switch_to "$DIR"
+    if ! healthy; then
+      if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
+        switch_to "$PREVIOUS"
+        rm -rf "$DIR"
+        healthy || fail "the new release never answered; switched back to $(basename "$PREVIOUS"), which does not answer either"
+        pm2 save >/dev/null
+        fail "the new release never answered $HEALTH_URL; switched back to $(basename "$PREVIOUS")"
+      fi
+      fail "the new release never answered $HEALTH_URL"
+    fi
+    pm2 save >/dev/null
+    # Keep the newest $KEEP, never the current one
+    ls -1 "$RELEASES" | sort | head -n -"$KEEP" | while read -r old; do
+      [ "$RELEASES/$old" = "$(readlink -f "$CURRENT")" ] || rm -rf "${RELEASES:?}/$old"
+    done
+    echo "deployed $NAME"
+    ;;
+  rollback)
+    NOW="$(readlink -f "$CURRENT" 2>/dev/null)" || fail "nothing is deployed"
+    PREV="$(previous_of "$NOW")"
+    [ -n "$PREV" ] || fail "no release before $(basename "$NOW")"
+    switch_to "$RELEASES/$PREV"
+    healthy || fail "$PREV does not answer either; look at: pm2 logs reader"
+    pm2 save >/dev/null
+    echo "rolled back to $PREV"
+    ;;
+  current)
+    basename "$(readlink -f "$CURRENT")"
+    ;;
+  *)
+    fail "use: deploy <commit> | rollback | current"
+    ;;
+esac

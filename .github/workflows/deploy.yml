@@ -1,0 +1,67 @@
+# SMN-107: builds the Reader and deploys it to the AWS server, after CI passes on master (or by hand).
+# Repository settings Lin adds (docs/aws-server.md):
+#   variables: READER_SERVER_HOST and the build's public values NEXT_PUBLIC_* (the same as on Vercel)
+#   secrets:   READER_DEPLOY_KEY (private deploy key), READER_SSH_KNOWN_HOSTS (ssh-keyscan of the server)
+# The server only lets this key run showmine-reader-deploy; the run-time secret stays on the server.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only master: by hand from master, or after CI passed on a push to master (not a pull request's run)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npx -y yarn@1.22.22 install --frozen-lockfile
+      - name: Build
+        run: npx next build --webpack
+        env:
+          NEXT_PUBLIC_API_END_POINT: ${{ vars.NEXT_PUBLIC_API_END_POINT }}
+          NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME }}
+          NEXT_PUBLIC_APP_TOKEN: ${{ vars.NEXT_PUBLIC_APP_TOKEN }}
+          NEXT_PUBLIC_HEADER_NAME_APP_TOKEN: ${{ vars.NEXT_PUBLIC_HEADER_NAME_APP_TOKEN }}
+          NEXT_PUBLIC_HEADER_NAME_COMPANY_ID: ${{ vars.NEXT_PUBLIC_HEADER_NAME_COMPANY_ID }}
+          NEXT_PUBLIC_LOCAL_JS_CONFIG: ${{ vars.NEXT_PUBLIC_LOCAL_JS_CONFIG }}
+          NEXT_PUBLIC_LOCAL_USER_TOKEN_NAME: ${{ vars.NEXT_PUBLIC_LOCAL_USER_TOKEN_NAME }}
+          NEXT_PUBLIC_MARKETING_SITE_URL: ${{ vars.NEXT_PUBLIC_MARKETING_SITE_URL }}
+          NEXT_PUBLIC_READER_BASE_URL: ${{ vars.NEXT_PUBLIC_READER_BASE_URL }}
+      - name: Pack
+        run: tar -czf release.tgz --exclude=.next/cache .next public package.json yarn.lock next.config.js .nvmrc
+      - name: Send to the server
+        env:
+          DEPLOY_KEY: ${{ secrets.READER_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.READER_SSH_KNOWN_HOSTS }}
+          HOST: ${{ vars.READER_SERVER_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes "showmine@${HOST}" "deploy ${COMMIT}" < release.tgz
+      - name: Check
+        run: curl -fsS --retry 5 --retry-delay 3 "https://${{ vars.READER_SERVER_HOST }}/api/health"
