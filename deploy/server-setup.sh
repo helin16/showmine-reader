@@ -56,9 +56,21 @@ if [ "$IN_CONTAINER" != "1" ]; then
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
+X11Forwarding no
 EOF
   sshd -t
   systemctl reload ssh
+
+  # Vultr's image adds a sudo user "linuxuser" with a locked password and no key: unused here, so removed
+  if id linuxuser >/dev/null 2>&1 && [ "$(id -u linuxuser)" -ge 1000 ] && ! pgrep -u linuxuser >/dev/null; then
+    say "Removing the unused linuxuser account"
+    userdel -r linuxuser 2>/dev/null || userdel linuxuser
+  fi
+
+  say "Services a web server does not need"
+  for unit in ModemManager.service udisks2.service multipathd.service multipathd.socket snapd.service snapd.socket snapd.seeded.service; do
+    systemctl disable --now "$unit" >/dev/null 2>&1 || true
+  done
 
   say "Firewall: SSH, HTTP, HTTPS"
   ufw allow OpenSSH
@@ -157,7 +169,10 @@ ${TLS_LINE}
 	}
 }
 EOF
+caddy fmt --overwrite /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# validate opens the log file as root; Caddy runs as caddy and must own it
+chown -R caddy:caddy /var/log/caddy 2>/dev/null || true
 if [ "$IN_CONTAINER" != "1" ]; then
   systemctl enable caddy
   systemctl reload caddy || systemctl restart caddy
