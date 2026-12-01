@@ -27,7 +27,13 @@ let lastApiCheck: { at: number; answer: Promise<boolean> } | null = null;
 
 const askApi = async () => {
   try {
+    // /ping wants the app token, as every Reader call to the API (AppService)
     const resp = await fetch(`${process.env.NEXT_PUBLIC_API_END_POINT}/ping`, {
+      headers: {
+        [`${process.env.NEXT_PUBLIC_HEADER_NAME_APP_TOKEN || 'X-SHM-TOKEN'}`]: `${
+          process.env.NEXT_PUBLIC_APP_TOKEN || ''
+        }`
+      },
       signal: AbortSignal.timeout(API_TIMEOUT_MS)
     });
     return resp.ok;

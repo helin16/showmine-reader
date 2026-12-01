@@ -24,6 +24,8 @@ const call = async (query: Record<string, string> = {}) => {
 describe('/api/health (SMN-107)', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_API_END_POINT', 'https://api.example.test');
+    vi.stubEnv('NEXT_PUBLIC_APP_TOKEN', 'app-token');
+    vi.stubEnv('NEXT_PUBLIC_HEADER_NAME_APP_TOKEN', '');
     forgetApiCheck();
   });
   afterEach(() => {
@@ -48,7 +50,10 @@ describe('/api/health (SMN-107)', () => {
     const res = await call({ api: '1' });
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.example.test/ping',
-      expect.objectContaining({ signal: expect.anything() })
+      expect.objectContaining({
+        headers: { 'X-SHM-TOKEN': 'app-token' },
+        signal: expect.anything()
+      })
     );
     expect(res.statusCode).toBe(200);
     expect(res.body).toStrictEqual({
