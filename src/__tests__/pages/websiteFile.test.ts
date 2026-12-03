@@ -82,7 +82,7 @@ describe('/api/website-file', () => {
       pages,
       siteUrl: null
     } as never);
-    res = await ask('sitemap', 'Bakery-ABC.showmine66.com:443');
+    res = await ask('sitemap', 'Bakery-ABC.showmine66.com.:443');
     expect(res.body).toContain('<loc>https://bakery-abc.showmine66.com/</loc>');
   });
 
@@ -105,6 +105,14 @@ describe('/api/website-file', () => {
     const res = await ask('sitemap');
     expect(res.body).toContain('<loc>https://bakery.com/</loc>');
     expect(res.body).toContain('<loc>https://bakery.com/pricing</loc>');
+  });
+
+  test('a website with no pages: 404', async () => {
+    vi.mocked(WebsiteService.getPublicWebsite).mockResolvedValue({
+      pages: [],
+      siteUrl: 'https://bakery.com'
+    } as never);
+    expect((await ask('sitemap')).statusCode).toBe(404);
   });
 
   test('robots: allow all and name the sitemap', async () => {

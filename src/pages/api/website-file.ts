@@ -41,8 +41,14 @@ const websiteFile = async (req: NextApiRequest, res: NextApiResponse) => {
     }
     const website = await WebsiteService.getPublicWebsite(found.slug);
     const site = (
-      website.siteUrl || `https://${host.toLowerCase().replace(/:\d+$/, '')}`
+      website.siteUrl ||
+      `https://${host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')}`
     ).replace(/\/$/, '');
+    // No pages: an empty sitemap is invalid, so it is not found, as the website's pages are.
+    if (website.pages.length === 0) {
+      res.status(404).end();
+      return;
+    }
     res.setHeader('Cache-Control', 'public, max-age=3600');
     if (file === '/robots.txt') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
