@@ -161,15 +161,19 @@ const loadArticles = async (website: iWebsite, page: iWebsitePage) => {
     section => section.type === 'articles'
   );
   const lists = await Promise.all(
-    sections.map(section => {
-      const { companyId, params } = articleQuery(website, section);
-      return ItemService.getAllItemsUnderCompany(companyId, params)
+    sections.map(section =>
+      // Inside the promise, so a bad day in a copy empties only its block.
+      Promise.resolve()
+        .then(() => {
+          const { companyId, params } = articleQuery(website, section);
+          return ItemService.getAllItemsUnderCompany(companyId, params);
+        })
         .then(resp => resp.data || [])
         .catch((err: Error) => {
           console.error(err.message);
           return [];
-        });
-    })
+        })
+    )
   );
   return Object.fromEntries(
     sections.map((section, index) => [section.id, lists[index]])

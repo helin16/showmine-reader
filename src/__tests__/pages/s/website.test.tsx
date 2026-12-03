@@ -194,6 +194,14 @@ describe('website page', () => {
         expect(asked().params.sort).toBe('publishedAt:DESC');
       });
 
+      test('a day that is not one empties only its block', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        withBlock({ from: 'not-a-day' });
+        const { props } = await run('shop');
+        expect(props.articles).toStrictEqual({ b: [] });
+        expect(ItemService.getAllItemsUnderCompany).not.toHaveBeenCalled();
+      });
+
       test('the old single tag, when there is no list', async () => {
         withBlock({ tagName: 'events', tagNames: [] });
         await run('shop');
