@@ -70,6 +70,17 @@ const nextConfig = {
         source: '/:page((?!redirect$|wechat-return$)[a-z0-9-]{1,40})',
         has: [SITE_HOST],
         destination: '/s/_host/:page'
+      },
+      // SMN-111 (specs/019-website-sitemap): the website's sitemap and robots.txt.
+      {
+        source: '/sitemap.xml',
+        has: [SITE_HOST],
+        destination: '/api/website-file?file=sitemap'
+      },
+      {
+        source: '/robots.txt',
+        has: [SITE_HOST],
+        destination: '/api/website-file?file=robots'
       }
     ]
   })
