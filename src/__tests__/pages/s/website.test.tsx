@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import WebsitePage, { getServerSideProps } from '@/pages/s/[slug]/[[...page]]';
 import WebsiteService from '@/serivices/WebsiteService';
 import ItemService from '@/serivices/ItemService';
@@ -107,6 +107,101 @@ describe('website page', () => {
           tagNames: 'events'
         })
       );
+    });
+
+    // SMN-112 (showmine-admin specs/020-website-articles-source)
+    describe('articles block source, tags, days and order', () => {
+      const asked = () => {
+        const [companyId, params] = vi.mocked(
+          ItemService.getAllItemsUnderCompany
+        ).mock.lastCall as [string, any];
+        return { companyId, params, where: JSON.parse(params.where) };
+      };
+      const withBlock = (block: object) =>
+        vi.mocked(WebsiteService.getPublicWebsite).mockResolvedValue(
+          website({
+            pages: [
+              {
+                slug: 'home',
+                title: 'Home',
+                sections: [{ id: 'b', type: 'articles', count: 3, ...block }]
+              }
+            ]
+          }) as any
+        );
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2027-01-01T00:00:00.000Z'));
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      test('a block saved before lists its own company, newest first, published before now', async () => {
+        withBlock({});
+        await run('shop');
+        expect(asked()).toStrictEqual({
+          companyId: 'company-1',
+          params: expect.objectContaining({
+            perPage: 3,
+            sort: 'publishedAt:DESC'
+          }),
+          where: {
+            isActive: true,
+            publishedAt: { OP_LT: '2027-01-01T00:00:00.000Z' }
+          }
+        });
+        expect(asked().params).not.toHaveProperty('tagNames');
+      });
+
+      test('another company, any of the tags, the days in Melbourne, oldest first', async () => {
+        withBlock({
+          companyId: 'company-2',
+          count: 24,
+          tagNames: ['news', ' ', '活动'],
+          tagName: 'ignored',
+          // Summer time ends on 5 April 2026 (at 3 am) and starts on 4 October (at 2 am).
+          from: '2026-04-05',
+          to: '2026-10-04',
+          sort: 'oldest'
+        });
+        await run('shop');
+        expect(asked()).toStrictEqual({
+          companyId: 'company-2',
+          params: expect.objectContaining({
+            perPage: 24,
+            sort: 'publishedAt:ASC',
+            tagNames: 'news,活动'
+          }),
+          where: {
+            isActive: true,
+            publishedAt: {
+              OP_GTE: '2026-04-04T13:00:00.000Z',
+              OP_LT: '2026-10-04T13:00:00.000Z'
+            }
+          }
+        });
+      });
+
+      test('a last day in the future still lists nothing published later than now', async () => {
+        withBlock({ from: '2026-10-04', to: '2027-06-30', sort: 'newest' });
+        await run('shop');
+        expect(asked().where.publishedAt).toStrictEqual({
+          OP_GTE: '2026-10-03T14:00:00.000Z',
+          OP_LT: '2027-01-01T00:00:00.000Z'
+        });
+        expect(asked().params.sort).toBe('publishedAt:DESC');
+      });
+
+      test('the old single tag, when there is no list', async () => {
+        withBlock({ tagName: 'events', tagNames: [] });
+        await run('shop');
+        expect(asked().params).not.toHaveProperty('tagNames');
+        withBlock({ tagName: 'events' });
+        await run('shop');
+        expect(asked().params.tagNames).toBe('events');
+      });
     });
 
     test('loads the articles of shared blocks too', async () => {

@@ -1,13 +1,12 @@
 import Head from 'next/head';
-import moment from 'moment';
 import Header from '@/components/Header';
 import Page404 from '@/components/Page404';
 import Site, { getAllBlocks, getSections } from '@/components/Website/Site';
 import WebsiteService from '@/serivices/WebsiteService';
 import ItemService from '@/serivices/ItemService';
-import { OP_LT } from '@/helper/ServiceHelper';
+import { OP_GTE, OP_LT } from '@/helper/ServiceHelper';
 import iItem from '@/types/iItem';
-import { iWebsite, iWebsitePage } from '@/types/iWebsite';
+import { iWebsite, iWebsitePage, iWebsiteSection } from '@/types/iWebsite';
 
 // A company's website (showmine-admin specs/001-website-builder, contracts/reader-routes.md).
 // At /s/_host on a website's own host (SMN-79): next.config.js rewrites its pages here.
@@ -86,30 +85,91 @@ const WebsitePage = ({
   );
 };
 
+// Minutes Melbourne is ahead of UTC at a moment.
+const melbourneOffset = (at: Date) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Australia/Melbourne',
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+      .formatToParts(at)
+      .map(({ type, value }) => [type, Number(value)])
+  );
+  return (
+    (Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute
+    ) -
+      at.getTime()) /
+    60000
+  );
+};
+
+// The start of a day (YYYY-MM-DD) in Melbourne. The offset is read again at the first guess, so the days summer time
+// starts or ends come out right.
+// ponytail: Melbourne for every website; a website time zone setting if sites outside it ask for one.
+const startOfDay = (day: string, addDays = 0) => {
+  const utc = Date.UTC(
+    Number(day.slice(0, 4)),
+    Number(day.slice(5, 7)) - 1,
+    Number(day.slice(8, 10)) + addDays
+  );
+  const guess = new Date(utc - melbourneOffset(new Date(utc)) * 60000);
+  return new Date(utc - melbourneOffset(guess) * 60000);
+};
+
+// SMN-112 (showmine-admin specs/020-website-articles-source): the block's source company, tags (tagName as saved
+// before), days and order.
+const articleQuery = (website: iWebsite, section: iWebsiteSection) => {
+  const now = new Date();
+  const end = section.to ? startOfDay(section.to, 1) : now;
+  const tags = (
+    Array.isArray(section.tagNames) ? section.tagNames : [section.tagName]
+  ).filter((tag: unknown) => typeof tag === 'string' && tag.trim() !== '');
+  return {
+    companyId: section.companyId || website.companyId,
+    params: {
+      perPage: section.count || 3,
+      currentPage: 1,
+      include: 'CoverAsset',
+      sort: section.sort === 'oldest' ? 'publishedAt:ASC' : 'publishedAt:DESC',
+      where: JSON.stringify({
+        isActive: true,
+        publishedAt: {
+          [OP_LT]: (end < now ? end : now).toISOString(),
+          ...(section.from
+            ? { [OP_GTE]: startOfDay(section.from).toISOString() }
+            : {})
+        }
+      }),
+      ...(tags.length > 0 ? { tagNames: tags.join(',') } : {})
+    }
+  };
+};
+
 // An articles section that fails to load is left empty; it never takes the page down.
 const loadArticles = async (website: iWebsite, page: iWebsitePage) => {
   const sections = getAllBlocks(getSections(website, page)).filter(
     section => section.type === 'articles'
   );
   const lists = await Promise.all(
-    sections.map(section =>
-      ItemService.getAllItemsUnderCompany(website.companyId, {
-        perPage: section.count || 3,
-        currentPage: 1,
-        include: 'CoverAsset',
-        sort: 'publishedAt:DESC',
-        where: JSON.stringify({
-          isActive: true,
-          publishedAt: { [OP_LT]: moment().toISOString() }
-        }),
-        ...(section.tagName ? { tagNames: section.tagName } : {})
-      })
+    sections.map(section => {
+      const { companyId, params } = articleQuery(website, section);
+      return ItemService.getAllItemsUnderCompany(companyId, params)
         .then(resp => resp.data || [])
         .catch((err: Error) => {
           console.error(err.message);
           return [];
-        })
-    )
+        });
+    })
   );
   return Object.fromEntries(
     sections.map((section, index) => [section.id, lists[index]])
