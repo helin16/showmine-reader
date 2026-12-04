@@ -1,4 +1,4 @@
-import AppService from '@/serivices/AppService';
+import AppService, { iParams } from '@/serivices/AppService';
 import { iWebsite } from '@/types/iWebsite';
 
 const PAGE_VIEW_TIMEOUT_MS = 1000;
@@ -17,6 +17,12 @@ const countPageView = (slug: string, pageSlug: string) =>
     { timeout: PAGE_VIEW_TIMEOUT_MS }
   );
 
+// A challenge for the message form's check (SMN-114), from the browser when the visitor starts the form.
+const getChallenge = (slug: string) =>
+  AppService.get(`/publicWebsite/${encodeURIComponent(slug)}/challenge`).then(
+    resp => resp.data
+  );
+
 // A visitor's message from a page's message form (showmine-admin specs/006). From the browser, so the API's
 // per-address limit counts the visitor.
 const sendMessage = (
@@ -28,11 +34,14 @@ const sendMessage = (
     email: string;
     message: string;
     hpNote: string;
+    // SMN-114: the solved challenge, when there is one.
+    proof?: unknown;
   }
 ) =>
   AppService.post(
     `/publicWebsite/${encodeURIComponent(slug)}/message`,
-    message
+    // The proof is an object, which the shared params type leaves out; axios sends it as JSON like the rest.
+    message as iParams
   );
 
 // A template with sample content (GET /publicTemplate/:id).
@@ -133,6 +142,7 @@ const WebsiteService = {
   countPageView,
   lookupHost,
   sendMessage,
+  getChallenge,
   getPublicTemplate,
   getHref,
   getPageHref

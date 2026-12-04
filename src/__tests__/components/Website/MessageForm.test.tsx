@@ -5,9 +5,11 @@ import {
   screen,
   waitFor
 } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Site from '@/components/Website/Site';
 import WebsiteService from '@/serivices/WebsiteService';
+import { solve } from '@/serivices/formCheck';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 
 // The message form block (showmine-admin specs/006-website-message-form).
@@ -63,7 +65,25 @@ const failWith = (status: number, data: object = {}) =>
     .spyOn(WebsiteService, 'sendMessage')
     .mockRejectedValue({ response: { status, data } });
 
+// An API from before SMN-114 has no challenge: the form sends as before. Tests of the check set their own.
+const noChallenge = () =>
+  vi
+    .spyOn(WebsiteService, 'getChallenge')
+    .mockRejectedValue({ response: { status: 404 } });
+beforeEach(() => {
+  noChallenge();
+});
 afterEach(() => vi.restoreAllMocks());
+
+// A challenge as the API makes it, with a known number.
+const SALT = 'ab'.repeat(12);
+const challengeFor = (number: number, maxNumber = 2500) => ({
+  salt: SALT,
+  issuedAt: 1700000000000,
+  challenge: createHash('sha256').update(`${SALT}${number}`).digest('hex'),
+  maxNumber,
+  signature: 'c'.repeat(64)
+});
 
 describe('message form', () => {
   test('shows the heading, intro and four required fields with their limits', () => {
@@ -255,5 +275,90 @@ describe('message form', () => {
     expect(sendMessage.mock.calls[0][1]).toMatchObject({
       hpNote: 'https://spam.example'
     });
+  });
+});
+
+// SMN-114 (showmine-admin specs/022-website-form-check): the invisible check.
+describe('form check', () => {
+  test('solve finds the number, in the first batch, across batches, and at the last number', async () => {
+    for (const number of [0, 999, 1000, 2500]) {
+      expect(await solve(challengeFor(number))).toStrictEqual({
+        salt: SALT,
+        issuedAt: 1700000000000,
+        number,
+        signature: 'c'.repeat(64)
+      });
+    }
+  });
+
+  test('solve gives nothing for a number past the range, or a range too large', async () => {
+    expect(await solve(challengeFor(2501))).toBeUndefined();
+    expect(await solve(challengeFor(5, 1000001))).toBeUndefined();
+    expect(await solve(challengeFor(5, -1))).toBeUndefined();
+  });
+
+  test('starts on the first typing, once, and sends the solved proof', async () => {
+    const getChallenge = vi
+      .spyOn(WebsiteService, 'getChallenge')
+      .mockResolvedValue(challengeFor(42));
+    const sendMessage = vi
+      .spyOn(WebsiteService, 'sendMessage')
+      .mockResolvedValue({} as never);
+    show();
+    fireEvent.input(screen.getByLabelText('First name 名'));
+    fireEvent.input(screen.getByLabelText('Last name 姓'));
+    expect(getChallenge).toHaveBeenCalledTimes(1);
+    expect(getChallenge).toHaveBeenCalledWith('shop');
+    fill();
+    send();
+
+    await screen.findByRole('status');
+    expect(getChallenge).toHaveBeenCalledTimes(1);
+    expect(sendMessage.mock.calls[0][1]).toMatchObject({
+      proof: {
+        salt: SALT,
+        issuedAt: 1700000000000,
+        number: 42,
+        signature: 'c'.repeat(64)
+      }
+    });
+  });
+
+  test('with no challenge to be had, sends without a proof', async () => {
+    const sendMessage = vi
+      .spyOn(WebsiteService, 'sendMessage')
+      .mockResolvedValue({} as never);
+    show();
+    fill();
+    send();
+    await screen.findByRole('status');
+    expect(sendMessage.mock.calls[0][1]).not.toHaveProperty('proof');
+  });
+
+  test('a refused proof shows the failure, and the next try gets a new challenge', async () => {
+    const getChallenge = vi
+      .spyOn(WebsiteService, 'getChallenge')
+      .mockResolvedValue(challengeFor(3));
+    const sendMessage = failWith(400, { message: 'Please try again.' });
+    show();
+    fill();
+    send();
+    expect(await screen.findByText(/could not be sent/)).toBeInTheDocument();
+    sendMessage.mockResolvedValue({} as never);
+    send();
+    await screen.findByRole('status');
+    expect(getChallenge).toHaveBeenCalledTimes(2);
+  });
+
+  test('a preview never asks for a challenge', async () => {
+    const getChallenge = vi.spyOn(WebsiteService, 'getChallenge');
+    show([form()], {}, 'token');
+    fireEvent.input(screen.getByLabelText('First name 名'));
+    fill();
+    send();
+    expect(
+      await screen.findByText(/once the website is published/)
+    ).toBeInTheDocument();
+    expect(getChallenge).not.toHaveBeenCalled();
   });
 });

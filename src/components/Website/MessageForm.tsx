@@ -1,5 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import WebsiteService from '@/serivices/WebsiteService';
+import { getProof, iProof } from '@/serivices/formCheck';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 
 // The message form block (showmine-admin specs/006-website-message-form). The visitor's browser posts the message to
@@ -63,6 +64,12 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
   const [isSent, setIsSent] = useState(false);
   const isLive = !preview && !website.isPreview && !!pageSlug;
   const id = (field: string) => `${section.id}-${field}`;
+  // SMN-114: the check's proof, started when the visitor first types, so it is usually ready by the time they send.
+  // Each send uses it up; the next one starts again.
+  const proof = useRef<Promise<iProof | undefined> | null>(null);
+  const startProof = () => {
+    if (isLive && !proof.current) proof.current = getProof(website.slug);
+  };
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
@@ -73,11 +80,15 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
     setIsSending(true);
     setNotice('');
     setErrors({});
+    startProof();
+    const solved = await proof.current;
+    proof.current = null;
     try {
       await WebsiteService.sendMessage(website.slug, {
         ...values,
         pageSlug,
-        hpNote: trap
+        hpNote: trap,
+        ...(solved ? { proof: solved } : {})
       });
       setIsSent(true);
     } catch (err: any) {
@@ -109,7 +120,7 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
           {section.thanks || 'Thank you, we will get back to you soon.'}
         </p>
       ) : (
-        <form onSubmit={send} noValidate={false}>
+        <form onSubmit={send} onInput={startProof} noValidate={false}>
           {FIELDS.map(({ name, label, max, type, autoComplete }) => (
             <div key={name} className={`site-form-field ${name}`}>
               <label htmlFor={id(name)}>{label}</label>
