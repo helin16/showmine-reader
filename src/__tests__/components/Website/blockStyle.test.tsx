@@ -315,12 +315,17 @@ describe('anchors', () => {
     expect(blocks[2].hasAttribute('id')).toBe(false);
   });
 
-  test.each([['About'], ['1st'], ['a b'], ['a"x'], ['a'.repeat(41)], [['a']]])(
-    'the anchor %p is left out',
-    anchor => {
-      expect(
-        getBlockStyle({ id: 'a', type: 'text', style: { anchor } }).id
-      ).toBeUndefined();
-    }
-  );
+  test.each([
+    ['About'],
+    ['1st'],
+    ['a b'],
+    ['a"x'],
+    ['a'.repeat(41)],
+    [['a']],
+    ['site-menu']
+  ])('the anchor %p is left out', anchor => {
+    expect(
+      getBlockStyle({ id: 'a', type: 'text', style: { anchor } }).id
+    ).toBeUndefined();
+  });
 });

@@ -113,7 +113,7 @@ const getHref = (
     return preview ? `${href}?preview=${encodeURIComponent(preview)}` : href;
   }
   // SMN-113: a block on the page being shown.
-  if (/^#[a-z][a-z0-9-]{0,39}$/.test(link)) return link;
+  if (/^#(?!site-)[a-z][a-z0-9-]{0,39}$/.test(link)) return link;
   return /^(https?:\/\/|mailto:|tel:)/i.test(link) ? link : undefined;
 };
 

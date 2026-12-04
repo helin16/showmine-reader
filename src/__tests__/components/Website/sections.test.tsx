@@ -631,6 +631,7 @@ describe('WebsiteService.getHref()', () => {
     ['#', undefined, undefined],
     ['#a b', undefined, undefined],
     ['/home#about', undefined, undefined],
+    ['#site-menu', undefined, undefined],
     ['javascript:alert(1)', undefined, undefined],
     ['//evil.test', undefined, undefined],
     ['/../x', undefined, undefined],

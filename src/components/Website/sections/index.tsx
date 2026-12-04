@@ -534,8 +534,8 @@ const intIn = (value: unknown, min: number, max: number) =>
     : undefined;
 
 const CLASS_NAMES = /^[A-Za-z_-][A-Za-z0-9_-]*( [A-Za-z_-][A-Za-z0-9_-]*)*$/;
-// SMN-113: the block's id, for links such as #about.
-export const ANCHOR = /^[a-z][a-z0-9-]{0,39}$/;
+// SMN-113: the block's id, for links such as #about. site-... is the Reader's own (site-menu).
+export const ANCHOR = /^(?!site-)[a-z][a-z0-9-]{0,39}$/;
 
 export const getBlockStyle = (
   section: iWebsiteSection
