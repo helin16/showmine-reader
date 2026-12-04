@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Site from '@/components/Website/Site';
 import WebsiteService from '@/serivices/WebsiteService';
-import { solve } from '@/serivices/formCheck';
+import { MIN_WAIT_MS, solve, timing } from '@/serivices/formCheck';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 
 // The message form block (showmine-admin specs/006-website-message-form).
@@ -70,8 +70,11 @@ const noChallenge = () =>
   vi
     .spyOn(WebsiteService, 'getChallenge')
     .mockRejectedValue({ response: { status: 404 } });
+// The wait before sending a proof (3.2 s) is recorded, not slept.
+let sleep: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   noChallenge();
+  sleep = vi.spyOn(timing, 'sleep').mockResolvedValue(undefined);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -324,6 +327,52 @@ describe('form check', () => {
     });
   });
 
+  test('waits until 3.2 seconds after the challenge arrived before sending it', async () => {
+    vi.spyOn(WebsiteService, 'getChallenge').mockResolvedValue(challengeFor(7));
+    const sendMessage = vi
+      .spyOn(WebsiteService, 'sendMessage')
+      .mockResolvedValue({} as never);
+    show();
+    fill();
+    send();
+    await screen.findByRole('status');
+    expect(sleep).toHaveBeenCalledTimes(1);
+    const waited = sleep.mock.calls[0][0] as number;
+    expect(waited).toBeGreaterThan(MIN_WAIT_MS - 1000);
+    expect(waited).toBeLessThanOrEqual(MIN_WAIT_MS);
+    expect(sleep.mock.invocationCallOrder[0]).toBeLessThan(
+      sendMessage.mock.invocationCallOrder[0]
+    );
+  });
+
+  test('no wait when there is no challenge', async () => {
+    vi.spyOn(WebsiteService, 'sendMessage').mockResolvedValue({} as never);
+    show();
+    fill();
+    send();
+    await screen.findByRole('status');
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  test('a challenge that failed while typing is tried again on sending', async () => {
+    const getChallenge = vi
+      .spyOn(WebsiteService, 'getChallenge')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue(challengeFor(9));
+    const sendMessage = vi
+      .spyOn(WebsiteService, 'sendMessage')
+      .mockResolvedValue({} as never);
+    show();
+    fireEvent.input(screen.getByLabelText('First name 名'));
+    fill();
+    send();
+    await screen.findByRole('status');
+    expect(getChallenge).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[0][1]).toMatchObject({
+      proof: { number: 9 }
+    });
+  });
+
   test('with no challenge to be had, sends without a proof', async () => {
     const sendMessage = vi
       .spyOn(WebsiteService, 'sendMessage')
@@ -344,10 +393,14 @@ describe('form check', () => {
     fill();
     send();
     expect(await screen.findByText(/could not be sent/)).toBeInTheDocument();
+    // The next challenge starts at once after the failure, not when sending again.
+    await waitFor(() => expect(getChallenge).toHaveBeenCalledTimes(2));
     sendMessage.mockResolvedValue({} as never);
     send();
     await screen.findByRole('status');
     expect(getChallenge).toHaveBeenCalledTimes(2);
+    // Each send waited before posting its proof.
+    expect(sleep).toHaveBeenCalledTimes(2);
   });
 
   test('a preview never asks for a challenge', async () => {

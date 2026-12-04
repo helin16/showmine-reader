@@ -50,9 +50,22 @@ export const solve = async (
   return undefined;
 };
 
-// A proof for the website's form, or undefined: the message then goes without one, and the API decides. An API from
-// before SMN-114 has no challenge (404) and takes messages as before.
-export const getProof = (slug: string): Promise<iProof | undefined> =>
+// The API drops a message sent under 3 seconds after its challenge as a bot's. Counted here from when the challenge
+// arrived, which is after the API issued it, with a little to spare (review: a quick retry was dropped as a bot's).
+export const MIN_WAIT_MS = 3200;
+export const timing = {
+  sleep: (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+};
+export type iProofResult = { proof?: iProof; readyAt: number };
+
+// A proof for the website's form and when it may be sent, or no proof: the message then goes without one, and the API
+// decides. An API from before SMN-114 has no challenge (404) and takes messages as before.
+// ponytail: no Web Crypto (an http page or a very old WebView) means no proof, so the API refuses the message. Add a
+// plain-JS SHA-256 if such visitors ever show up.
+export const getProof = (slug: string): Promise<iProofResult> =>
   WebsiteService.getChallenge(slug)
-    .then(solve)
-    .catch(() => undefined);
+    .then(async challenge => {
+      const readyAt = Date.now() + MIN_WAIT_MS;
+      return { proof: await solve(challenge), readyAt };
+    })
+    .catch(() => ({ readyAt: 0 }));

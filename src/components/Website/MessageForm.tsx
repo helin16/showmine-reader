@@ -1,6 +1,6 @@
 import { FormEvent, useRef, useState } from 'react';
 import WebsiteService from '@/serivices/WebsiteService';
-import { getProof, iProof } from '@/serivices/formCheck';
+import { getProof, iProofResult, timing } from '@/serivices/formCheck';
 import { iWebsite, iWebsiteSection } from '@/types/iWebsite';
 
 // The message form block (showmine-admin specs/006-website-message-form). The visitor's browser posts the message to
@@ -65,10 +65,11 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
   const isLive = !preview && !website.isPreview && !!pageSlug;
   const id = (field: string) => `${section.id}-${field}`;
   // SMN-114: the check's proof, started when the visitor first types, so it is usually ready by the time they send.
-  // Each send uses it up; the next one starts again.
-  const proof = useRef<Promise<iProof | undefined> | null>(null);
+  // Each send uses it up; the next one starts again, right after a failed send.
+  const proof = useRef<Promise<iProofResult> | null>(null);
   const startProof = () => {
     if (isLive && !proof.current) proof.current = getProof(website.slug);
+    return proof.current;
   };
 
   const send = async (event: FormEvent) => {
@@ -80,9 +81,17 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
     setIsSending(true);
     setNotice('');
     setErrors({});
-    startProof();
-    const solved = await proof.current;
+    let result: iProofResult = (await startProof()) ?? { readyAt: 0 };
+    // A challenge that could not be had when typing started (a network hiccup): one more try now.
+    if (!result.proof) {
+      proof.current = null;
+      result = (await startProof()) ?? { readyAt: 0 };
+    }
+    // Used up by this send.
     proof.current = null;
+    const solved = result.proof;
+    const wait = result.readyAt - Date.now();
+    if (wait > 0) await timing.sleep(wait);
     try {
       await WebsiteService.sendMessage(website.slug, {
         ...values,
@@ -92,6 +101,8 @@ const MessageForm = ({ section, website, preview, pageSlug }: iMessageForm) => {
       });
       setIsSent(true);
     } catch (err: any) {
+      // The next try's proof starts now, so it is ready, and old enough, when the visitor sends again.
+      startProof();
       const status = err?.response?.status;
       const fieldErrors: { path: string; message: string }[] =
         err?.response?.data?.errors || [];
