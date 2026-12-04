@@ -624,6 +624,13 @@ describe('WebsiteService.getHref()', () => {
     ['http://example.com', undefined, 'http://example.com'],
     ['mailto:a@b.test', undefined, 'mailto:a@b.test'],
     ['tel:123', undefined, 'tel:123'],
+    // SMN-113: a block on the page shown, with no base path nor preview.
+    ['#about', 'tok', '#about'],
+    ['#contact-us', undefined, '#contact-us'],
+    ['#About', undefined, undefined],
+    ['#', undefined, undefined],
+    ['#a b', undefined, undefined],
+    ['/home#about', undefined, undefined],
     ['javascript:alert(1)', undefined, undefined],
     ['//evil.test', undefined, undefined],
     ['/../x', undefined, undefined],

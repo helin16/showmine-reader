@@ -534,10 +534,16 @@ const intIn = (value: unknown, min: number, max: number) =>
     : undefined;
 
 const CLASS_NAMES = /^[A-Za-z_-][A-Za-z0-9_-]*( [A-Za-z_-][A-Za-z0-9_-]*)*$/;
+// SMN-113: the block's id, for links such as #about.
+export const ANCHOR = /^[a-z][a-z0-9-]{0,39}$/;
 
 export const getBlockStyle = (
   section: iWebsiteSection
-): { className?: string; style?: { [property: string]: string } } => {
+): {
+  className?: string;
+  style?: { [property: string]: string };
+  id?: string;
+} => {
   const raw = section.style;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const style: { [property: string]: string } = {};
@@ -576,7 +582,11 @@ export const getBlockStyle = (
     classes.push(raw.className);
   return {
     className: classes.length > 0 ? classes.join(' ') : undefined,
-    style: Object.keys(style).length > 0 ? style : undefined
+    style: Object.keys(style).length > 0 ? style : undefined,
+    id:
+      typeof raw.anchor === 'string' && ANCHOR.test(raw.anchor)
+        ? raw.anchor
+        : undefined
   };
 };
 
@@ -639,11 +649,13 @@ const withStyle = (Block: (props: iSection) => any) => {
   // Never call SECTIONS[type] as a plain function: a block's hooks live in this component.
   const Styled = (props: iSection) => {
     const element = Block(props);
-    const { className, style } = getBlockStyle(props.section);
-    if (!isValidElement<any>(element) || (!className && !style)) return element;
+    const { className, style, id } = getBlockStyle(props.section);
+    if (!isValidElement<any>(element) || (!className && !style && !id))
+      return element;
     return cloneElement(element, {
       className: [element.props.className, className].filter(Boolean).join(' '),
-      style: { ...element.props.style, ...style }
+      style: { ...element.props.style, ...style },
+      ...(id ? { id } : {})
     });
   };
   Styled.displayName = `Styled(${Block.name || 'Block'})`;

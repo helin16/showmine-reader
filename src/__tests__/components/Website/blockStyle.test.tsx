@@ -299,3 +299,28 @@ describe('class names and custom CSS', () => {
     expect(getCustomCss()).toBeUndefined();
   });
 });
+
+// SMN-113: a block's anchor is its id, for links such as #about.
+describe('anchors', () => {
+  test('the anchor is the id of the block itself, with or without other style', () => {
+    const page = show([
+      text('a', { style: { anchor: 'about' } }),
+      text('b', { style: { anchor: 'classes', className: 'x', padding: 4 } }),
+      text('c')
+    ]);
+    const blocks = page.querySelectorAll('.site-page > section');
+    expect(blocks[0].id).toBe('about');
+    expect(blocks[1].id).toBe('classes');
+    expect(blocks[1].className).toBe('site-text x');
+    expect(blocks[2].hasAttribute('id')).toBe(false);
+  });
+
+  test.each([['About'], ['1st'], ['a b'], ['a"x'], ['a'.repeat(41)], [['a']]])(
+    'the anchor %p is left out',
+    anchor => {
+      expect(
+        getBlockStyle({ id: 'a', type: 'text', style: { anchor } }).id
+      ).toBeUndefined();
+    }
+  );
+});

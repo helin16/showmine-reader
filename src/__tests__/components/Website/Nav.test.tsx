@@ -112,6 +112,20 @@ describe('Website menu with a layout', () => {
     expect(screen.queryByText('Bad')).toBeNull();
   });
 
+  test('a menu link to a block on the page keeps its #anchor (SMN-113)', () => {
+    render(
+      <Nav
+        website={withHeader({
+          hiddenSlugs: ['about'],
+          links: [{ label: 'About', url: '#about' }]
+        })}
+        currentSlug={'home'}
+        preview={'tok'}
+      />
+    );
+    expect(screen.getByText('About')).toHaveAttribute('href', '#about');
+  });
+
   test('an outside link closes the menu', () => {
     render(
       <Nav
